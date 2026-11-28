@@ -550,13 +550,14 @@ def carregar_lista_empresas(caminho):
     return docs
 
 
-def _bate_documentos(rel, docs14, docs11):
-    """O caminho contém algum CNPJ (14 dígitos) ou CPF (11) da lista?"""
+def _bate_documentos(rel, raizes8, docs11):
+    """O caminho contém algum CNPJ da lista (pela RAIZ, 8 primeiros dígitos —
+    matriz e filiais casam juntas) ou um CPF (11 dígitos)?"""
     for corrida in re.findall(r"\d{11,}", rel):
         n = len(corrida)
-        if docs14:
+        if raizes8:
             for i in range(n - 13):
-                if corrida[i:i + 14] in docs14:
+                if corrida[i:i + 8] in raizes8:
                     return True
         if docs11:
             for i in range(n - 10):
@@ -608,6 +609,7 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
     totais = {}
     todos = []
     bytes_a_copiar = 0
+    ignoradas_nomes = []
     for n, nome in enumerate(sorted(subpastas), start=1):
         if cancelado:
             cancelado()
@@ -625,6 +627,8 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
         for chave, valor in r.items():
             if isinstance(valor, int) and chave != "anos":
                 totais[chave] = totais.get(chave, 0) + valor
+        if r.get("pastas_ignoradas_pelo_filtro"):
+            ignoradas_nomes.append(nome)
         bytes_a_copiar += sum(i["tamanho"] or 0 for i in itens if i["acao"] == "copiar")
         if emitir:
             emitir(itens)
@@ -647,6 +651,8 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
               "soltos_na_raiz": len(extras_soltos),
               "volume_a_copiar": _volume(bytes_a_copiar)}
     resumo.update(totais)
+    if filtro_docs and ignoradas_nomes:
+        resumo["exemplos_de_pastas_ignoradas"] = " · ".join(sorted(ignoradas_nomes)[:25])
     return resumo, todos
 
 
@@ -671,12 +677,13 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
     # filtro por lista de empresas: só entram pastas cujos caminhos carregam
     # um CNPJ/CPF da lista (as subpastas das notas trazem o documento no nome)
     pastas_correspondidas = pastas_ignoradas = ignorados_filtro = 0
+    exemplos_ignoradas = []
     if filtro_docs:
-        docs14 = {d for d in filtro_docs if len(d) == 14}
+        raizes8 = {d[:8] for d in filtro_docs if len(d) == 14}
         docs11 = {d for d in filtro_docs if len(d) == 11}
         if filtro_escopo == "pasta_inteira":
             _info(progresso, fase="conferindo a empresa contra a lista")
-            if not any(_bate_documentos(rel, docs14, docs11) for rel in arquivos):
+            if not any(_bate_documentos(rel, raizes8, docs11) for rel in arquivos):
                 return ({"arquivos_na_origem": len(arquivos), "a_copiar": 0,
                          "pastas_ignoradas_pelo_filtro": 1,
                          "arquivos_ignorados_pelo_filtro": len(arquivos)}, [])
@@ -686,11 +693,12 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
             topos_ok = set()
             for rel in arquivos:
                 topo = rel.split("/", 1)[0]
-                if topo not in topos_ok and _bate_documentos(rel, docs14, docs11):
+                if topo not in topos_ok and _bate_documentos(rel, raizes8, docs11):
                     topos_ok.add(topo)
             todos_topos = {rel.split("/", 1)[0] for rel in arquivos}
             pastas_correspondidas = len(topos_ok)
             pastas_ignoradas = len(todos_topos - topos_ok)
+            exemplos_ignoradas = sorted(todos_topos - topos_ok)[:25]
             antes = len(arquivos)
             arquivos = {rel: info for rel, info in arquivos.items()
                         if rel.split("/", 1)[0] in topos_ok}
@@ -844,4 +852,6 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
         resumo["pastas_de_empresa_na_lista"] = pastas_correspondidas
         resumo["pastas_ignoradas_pelo_filtro"] = pastas_ignoradas
         resumo["arquivos_ignorados_pelo_filtro"] = ignorados_filtro
+        if exemplos_ignoradas:
+            resumo["exemplos_de_pastas_ignoradas"] = " · ".join(exemplos_ignoradas)
     return resumo, itens

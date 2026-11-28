@@ -363,7 +363,9 @@ def test_filtro_por_lista_de_empresas(tmp_path):
 
     origem, destino = tmp_path / "Saida", tmp_path / "destino"
     destino.mkdir()
-    _criar(origem, "AlexandreOdorizzi/2024/03/ALEXANDRE ODORIZZI - ME-21255587000150/n1.xml",
+    # a lista traz a MATRIZ (0001-50); a nota é de uma FILIAL (0002-31):
+    # o casamento é pela raiz do CNPJ, então bate
+    _criar(origem, "AlexandreOdorizzi/2024/03/ALEXANDRE ODORIZZI FILIAL-21255587000231/n1.xml",
            b"dentro")
     _criar(origem, "OutraEmpresa/2024/03/OUTRA LTDA-99999999000199/n2.xml", b"fora")
     resumo, itens = situacoes.analisar_notas(
@@ -373,6 +375,7 @@ def test_filtro_por_lista_de_empresas(tmp_path):
     copiados = [i for i in itens if i["acao"] == "copiar"]
     assert "AlexandreOdorizzi" in copiados[0]["destino"]
     assert resumo.get("pastas_ignoradas_pelo_filtro") == 1
+    assert "OutraEmpresa" in resumo.get("exemplos_de_pastas_ignoradas", "")
 
 
 def test_lotes_por_empresa(tmp_path):
