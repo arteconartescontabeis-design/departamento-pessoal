@@ -641,9 +641,22 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
     # o Windows não diferencia maiúsculas: a conferência também não pode
     existentes_cf = {k.casefold(): v for k, v in existentes.items()}
 
+    # período da pasta calculado uma vez por diretório (não por arquivo)
+    periodo_por_dir = {}
+
+    def _periodo_da_pasta(rel):
+        d = posixpath.dirname(rel)
+        if d not in periodo_por_dir:
+            periodo_por_dir[d] = periodo_do_caminho(d.split("/")) if d else None
+        return periodo_por_dir[d]
+
     emissoes = {}
     if conferir_arquivo:
-        emissoes = _ler_emissoes(origem, arquivos, cache_periodos,
+        # só lê por dentro quem PODE entrar na janela: nota cuja pasta já diz
+        # que está fora do período seria descartada depois — não se lê à toa
+        a_ler = {rel: info for rel, info in arquivos.items()
+                 if not (_periodo_da_pasta(rel) and _periodo_da_pasta(rel) < corte)}
+        emissoes = _ler_emissoes(origem, a_ler, cache_periodos,
                                  int(leituras_paralelas), cancelado, progresso)
 
     inicio_fase = time.time()
@@ -659,7 +672,7 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
             _info(progresso, fase="classificando as notas",
                   feitos=feitos, total=len(arquivos), inicio_fase=inicio_fase)
         partes = rel.split("/")
-        periodo_pasta = periodo_do_caminho(partes[:-1])
+        periodo_pasta = _periodo_da_pasta(rel)
         if not periodo_pasta:
             a, m = ano_mes_do_texto(partes[-1])
             periodo_pasta = (a, m) if a and m else None
