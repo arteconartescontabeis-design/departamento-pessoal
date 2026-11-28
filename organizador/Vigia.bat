@@ -1,0 +1,15 @@
+@echo off
+rem Modo campanha: mantem o Organizador no ar. Se o aplicativo cair, religa
+rem sozinho em 10s, e a retomada automatica recoloca os trabalhos na esteira.
+rem Para encerrar de vez: feche ESTA janela (e a do aplicativo, se sobrar).
+cd /d "%~dp0"
+:loop
+taskkill /f /im python.exe >nul 2>&1
+timeout /t 2 /nobreak >nul
+echo [vigia] iniciando o Organizador...
+python app.py
+echo.
+echo [vigia] o aplicativo parou. Reiniciando em 10 segundos...
+echo         (feche esta janela agora se quiser encerrar de vez)
+timeout /t 10 /nobreak >nul
+goto loop

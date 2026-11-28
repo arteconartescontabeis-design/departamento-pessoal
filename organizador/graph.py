@@ -135,7 +135,12 @@ class Graph:
         tempo = kw.pop("timeout", 300)
         r = None
         for _ in range(5):
-            r = self._sessao().request(metodo, url, headers=cab, timeout=tempo, **kw)
+            try:
+                r = self._sessao().request(metodo, url, headers=cab, timeout=tempo, **kw)
+            except requests.RequestException:
+                # queda momentânea de rede: espera e tenta de novo
+                time.sleep(5)
+                continue
             if r.status_code in (429, 502, 503, 504):
                 try:
                     espera = int(r.headers.get("Retry-After", "3"))
@@ -144,6 +149,9 @@ class Graph:
                 time.sleep(max(espera, 1))
                 continue
             return r
+        if r is None:
+            raise ErroGraph("sem resposta da rede após várias tentativas — "
+                            "verifique a internet; o item fica para a próxima análise")
         return r
 
     @staticmethod
@@ -268,8 +276,13 @@ class Graph:
             while enviado < tamanho:
                 dados = f.read(_PEDACO_ENVIO)
                 cab = {"Content-Range": f"bytes {enviado}-{enviado + len(dados) - 1}/{tamanho}"}
+                r = None
                 for tentativa in range(5):
-                    r = self._sessao().put(url, data=dados, timeout=900, headers=cab)
+                    try:
+                        r = self._sessao().put(url, data=dados, timeout=900, headers=cab)
+                    except requests.RequestException:
+                        time.sleep(5)
+                        continue
                     if r.status_code in (429, 502, 503, 504):
                         try:
                             espera = int(r.headers.get("Retry-After", "3"))
@@ -278,6 +291,9 @@ class Graph:
                         time.sleep(max(espera, 1))
                         continue
                     break
+                if r is None:
+                    raise ErroGraph(f"sem resposta da rede no envio de /{destino} — "
+                                    "o item fica para a próxima análise")
                 if r.status_code not in (200, 201, 202):
                     raise self._erro(r, f"Falha no envio de /{destino} (byte {enviado})")
                 enviado += len(dados)

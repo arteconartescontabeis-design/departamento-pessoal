@@ -89,6 +89,18 @@ class Estado:
         c.row_factory = sqlite3.Row
         return c
 
+    def interrompidos_para_retomada(self):
+        """O trabalho mais recente de cada situação que morreu no meio:
+        [(situacao, params, estava_executando)] — para relançar na partida."""
+        with self._con() as c:
+            linhas = c.execute(
+                "select situacao, params, status from relatorios "
+                "where status in ('analisando','executando') order by id").fetchall()
+        ultimos = {}
+        for l in linhas:
+            ultimos[l["situacao"]] = (json.loads(l["params"]), l["status"] == "executando")
+        return [(s, p, e) for s, (p, e) in ultimos.items()]
+
     def marcar_interrompidos(self):
         """Relatórios que ficaram em analisando/executando de uma execução
         anterior do aplicativo não vão mais andar — marca como erro."""

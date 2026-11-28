@@ -251,6 +251,20 @@ def test_arquivo_de_apoio_acompanha_a_pasta(tmp_path):
     assert "acompanha a pasta" in item["detalhe"]
 
 
+def test_interrompidos_para_retomada(tmp_path):
+    import estado as estado_mod
+    db = estado_mod.Estado(tmp_path / "e.sqlite3")
+    r1 = db.novo_relatorio("notas", {"origem": "x", "_auto": True})
+    db.novo_relatorio("envio", {"pasta_local": "y"})
+    pend = db.interrompidos_para_retomada()
+    assert {s for s, _, _ in pend} == {"notas", "envio"}
+    notas = next(p for s, p, e in pend if s == "notas")
+    assert notas["_auto"] is True
+    db.marcar_interrompidos()
+    assert db.interrompidos_para_retomada() == []
+    assert db.obter(r1)["status"] == "erro"
+
+
 def test_notas_cache_evita_reler(tmp_path):
     import estado as estado_mod
     origem, destino = tmp_path / "origem", tmp_path / "destino"

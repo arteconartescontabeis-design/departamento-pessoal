@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.9.4"
+VERSAO = "0.10.0"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -170,14 +170,30 @@ def api_analisar():
             json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception:
         pass
+    rid = _iniciar_analise(situacao, params, bool(corpo.get("auto_executar")))
+    return jsonify({"relatorio": rid})
+
+
+def _iniciar_analise(situacao, params, auto_executar):
+    params = dict(params)
+    params["_auto"] = bool(auto_executar)   # lembrado para a retomada automática
     rid = db.novo_relatorio(situacao, params)
     evento = threading.Event()
     cancelamentos[rid] = evento
     threading.Thread(target=_analise,
-                     args=(rid, situacao, params, evento,
-                           bool(corpo.get("auto_executar"))),
+                     args=(rid, situacao, params, evento, bool(auto_executar)),
                      daemon=True).start()
-    return jsonify({"relatorio": rid})
+    return rid
+
+
+def _retomar_interrompidos(pendentes):
+    """Trabalhos que morreram no meio (queda, travamento, reinício) são
+    relançados sozinhos na partida; quem já estava executando segue executando."""
+    for situacao, params, estava_executando in pendentes:
+        auto = bool(params.get("_auto")) or estava_executando
+        rid = _iniciar_analise(situacao, params, auto)
+        print(f"[retomada] {situacao} relançada automaticamente"
+              f" (relatório #{rid}{', executa sozinha' if auto else ''})", flush=True)
 
 
 def _execucao(rid, evento):
@@ -276,7 +292,10 @@ def api_relatorio(rid):
 
 
 if __name__ == "__main__":
+    pendentes_de_retomada = db.interrompidos_para_retomada()
     db.marcar_interrompidos()
+    if config.get("retomar_automaticamente", True):
+        _retomar_interrompidos(pendentes_de_retomada)
     porta = int(config.get("porta", 8765))
     print(f"Organizador de Documentos v{VERSAO} — abra http://localhost:{porta}")
     # host 127.0.0.1: o painel só responde na própria máquina
