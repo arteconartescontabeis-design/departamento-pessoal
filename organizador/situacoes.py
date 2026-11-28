@@ -481,7 +481,13 @@ def _ler_emissoes(origem, arquivos, cache, paralelo, cancelado, progresso):
     -> {rel: (ano, mes) | "sem"} — "sem" = já lida, sem data legível."""
     periodos = {}
     pendentes = []
-    for rel, info in arquivos.items():
+    inicio_conferencia = time.time()
+    for posicao, (rel, info) in enumerate(arquivos.items()):
+        if posicao % 50000 == 0:
+            if cancelado:
+                cancelado()
+            _info(progresso, fase="conferindo a memória de leituras",
+                  feitos=posicao, total=len(arquivos), inicio_fase=inicio_conferencia)
         spec = _spec(origem, rel)
         guardado = cache.obter(spec, info["tamanho"], info.get("mtime")) if cache else None
         if guardado is not None:
