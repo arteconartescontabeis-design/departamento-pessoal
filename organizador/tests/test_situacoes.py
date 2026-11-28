@@ -354,6 +354,27 @@ def test_notas_conflito_de_nomes(tmp_path):
     assert destinos[1].endswith("destino/loja2/2024/03/nota.pdf")
 
 
+def test_lotes_por_empresa(tmp_path):
+    origem, destino = tmp_path / "Saida", tmp_path / "destino"
+    destino.mkdir()
+    _criar(origem, "Empresa A/2024/03/n1.xml", b"a1")
+    _criar(origem, "Empresa B/2023/07/n2.xml", b"b1")
+    (origem / "solto.txt").write_bytes(b"x")
+    emitidos = []
+    resumo, restantes = situacoes.analisar_notas(
+        None, str(origem), str(destino), anos=6, hoje=date(2026, 11, 26),
+        emitir=emitidos.extend)
+    assert restantes == []
+    assert resumo["empresas_processadas"] == 2
+    assert resumo["a_copiar"] == 2
+    assert resumo["arquivos_na_origem"] == 2
+    assert resumo["soltos_na_raiz"] == 1
+    destinos = sorted(i["destino"].replace("\\", "/") for i in emitidos
+                      if i["acao"] == "copiar")
+    assert destinos[0].endswith("destino/Empresa A/2024/03/n1.xml")
+    assert destinos[1].endswith("destino/Empresa B/2023/07/n2.xml")
+
+
 def test_estrutura_empresa_ano_mes_cancelada(tmp_path):
     origem, destino = tmp_path / "origem", tmp_path / "destino"
     destino.mkdir()

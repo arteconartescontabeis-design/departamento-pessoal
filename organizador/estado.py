@@ -116,6 +116,16 @@ class Estado:
                 (situacao, _agora(), json.dumps(params, ensure_ascii=False)))
             return cur.lastrowid
 
+    def adicionar_itens(self, rid, itens):
+        """Grava itens aos poucos, durante a análise por lotes — a memória
+        não precisa segurar milhões de linhas."""
+        with self._con() as c:
+            c.executemany(
+                "insert into itens(relatorio_id, acao, origem, destino, tamanho, detalhe) "
+                "values(?,?,?,?,?,?)",
+                [(rid, i["acao"], i.get("origem"), i.get("destino"),
+                  i.get("tamanho"), i.get("detalhe")) for i in itens])
+
     def concluir_analise(self, rid, resumo, itens):
         with self._con() as c:
             c.executemany(

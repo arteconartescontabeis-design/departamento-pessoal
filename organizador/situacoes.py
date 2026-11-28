@@ -530,9 +530,93 @@ PALAVRAS_APOIO = ["relatorio", "resumo", "listagem", "totais", "movimento",
                   "conferencia", "reducao"]
 
 
+def _subpasta(pasta, nome):
+    tipo, caminho = classificar(pasta)
+    if tipo == "nuvem":
+        return "onedrive:/" + (caminho + "/" + nome).strip("/")
+    return os.path.join(caminho, nome)
+
+
 def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", hoje=None,
                    cancelado=None, progresso=None, conferir_arquivo=False,
-                   cache_periodos=None, leituras_paralelas=16, palavras_apoio=None):
+                   cache_periodos=None, leituras_paralelas=16, palavras_apoio=None,
+                   emitir=None):
+    """Com origem local cheia de subpastas (uma por empresa), processa um lote
+    por vez: memória pequena e constante, progresso por empresa. `emitir`,
+    quando dado, recebe os itens de cada lote (gravação aos poucos)."""
+    tipo_origem, caminho_origem = classificar(origem)
+    subpastas = []
+    soltos = []
+    if tipo_origem == "local":
+        try:
+            with os.scandir(caminhos.longo(caminho_origem)) as listagem:
+                for entrada in listagem:
+                    if entrada.is_dir(follow_symlinks=False):
+                        subpastas.append(entrada.name)
+                    else:
+                        soltos.append(entrada.name)
+        except OSError:
+            subpastas = []
+    # lotes só quando as subpastas são empresas (nome sem período): se o
+    # primeiro nível for de anos/meses, dividir quebraria a leitura do período
+    if (tipo_origem != "local" or len(subpastas) <= 1
+            or any(ano_mes_do_texto(n) != (None, None) for n in subpastas)):
+        resumo, itens = _analisar_notas_pasta(
+            graph, origem, destino, anos, formato, hoje, cancelado, progresso,
+            conferir_arquivo, cache_periodos, leituras_paralelas, palavras_apoio)
+        if emitir:
+            emitir(itens)
+            itens = []
+        return resumo, itens
+
+    totais = {}
+    todos = []
+    bytes_a_copiar = 0
+    for n, nome in enumerate(sorted(subpastas), start=1):
+        if cancelado:
+            cancelado()
+        def progresso_lote(dados, _n=n, _nome=nome):
+            dados = dict(dados)
+            dados["fase"] = (f"empresa {_n} de {len(subpastas)} ({_nome}) — "
+                             + str(dados.get("fase", "")))
+            _info(progresso, **dados)
+
+        r, itens = _analisar_notas_pasta(
+            graph, _subpasta(origem, nome), _subpasta(destino, nome),
+            anos, formato, hoje, cancelado, progresso_lote,
+            conferir_arquivo, cache_periodos, leituras_paralelas, palavras_apoio)
+        for chave, valor in r.items():
+            if isinstance(valor, int) and chave != "anos":
+                totais[chave] = totais.get(chave, 0) + valor
+        bytes_a_copiar += sum(i["tamanho"] or 0 for i in itens if i["acao"] == "copiar")
+        if emitir:
+            emitir(itens)
+        else:
+            todos += itens
+    extras_soltos = [{"acao": "manual", "origem": _subpasta(origem, nome), "tamanho": None,
+                      "detalhe": "arquivo solto na raiz da origem — revisar"}
+                     for nome in sorted(soltos)]
+    if extras_soltos:
+        if emitir:
+            emitir(extras_soltos)
+        else:
+            todos += extras_soltos
+    hoje = hoje or date.today()
+    corte = (hoje.year - int(anos), hoje.month)
+    resumo = {"origem": origem, "destino": destino, "anos": int(anos),
+              "empresas_processadas": len(subpastas),
+              "periodo_considerado": f"de {corte[1]:02d}/{corte[0]} "
+                                     f"até {hoje.month:02d}/{hoje.year}",
+              "soltos_na_raiz": len(extras_soltos),
+              "volume_a_copiar": _volume(bytes_a_copiar)}
+    resumo.update(totais)
+    return resumo, todos
+
+
+def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}",
+                          hoje=None, cancelado=None, progresso=None,
+                          conferir_arquivo=False, cache_periodos=None,
+                          leituras_paralelas=16, palavras_apoio=None):
     # arquivo de apoio (não é NF) acompanha a pasta da empresa em que está:
     # o período vem da pasta e a data interna não conta como divergência
     palavras_apoio = [_normalizar(p) for p in

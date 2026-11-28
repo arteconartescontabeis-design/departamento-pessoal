@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.10.1"
+VERSAO = "0.11.0"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -132,7 +132,8 @@ def _analise(rid, situacao, params, evento, auto_executar=False):
                     conferir_arquivo=bool(params.get("conferir_arquivo", False)),
                     cache_periodos=cache,
                     leituras_paralelas=int(config.get("leituras_paralelas", 16)),
-                    palavras_apoio=config["notas"].get("apoio_no_nome"))
+                    palavras_apoio=config["notas"].get("apoio_no_nome"),
+                    emitir=lambda parciais: db.adicionar_itens(rid, parciais))
             finally:
                 cache.fechar()
         else:
