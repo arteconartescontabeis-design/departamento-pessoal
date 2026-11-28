@@ -33,6 +33,8 @@ create table if not exists itens(
   status text not null default 'planejado',
   erro text);
 create index if not exists itens_rel on itens(relatorio_id);
+create index if not exists itens_rel_acao on itens(relatorio_id, acao, origem);
+create index if not exists itens_rel_status on itens(relatorio_id, status);
 """
 
 
