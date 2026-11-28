@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.9.3"
+VERSAO = "0.9.4"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -163,6 +163,13 @@ def api_analisar():
     faltam = [c for c in obrigatorios[situacao] if not (params.get(c) or "").strip()]
     if faltam:
         return jsonify({"erro": "preencha: " + ", ".join(faltam)}), 400
+    # guarda os campos usados: na próxima vez o formulário volta preenchido
+    try:
+        config[situacao].update(params)
+        (AQUI / "config.json").write_text(
+            json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
     rid = db.novo_relatorio(situacao, params)
     evento = threading.Event()
     cancelamentos[rid] = evento
