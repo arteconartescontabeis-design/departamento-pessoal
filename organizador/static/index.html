@@ -281,8 +281,12 @@ async function abrir(rid, silencioso){
   if(r.resumo) html += '<div class="resumo">' + Object.entries(r.resumo)
       .filter(([k,v]) => typeof v !== "object")
       .map(([k,v]) => `<span><b>${esc(k.replaceAll("_"," "))}:</b> ${esc(v)}</span>`).join("") + "</div>";
+  if(r.itens_total != null && r.itens_total > r.itens.length){
+    const placar = Object.entries(r.itens_contagens || {}).map(([s,n]) => `${esc(s)}: ${n}`).join(" · ");
+    html += `<p class="mini"><b>${r.itens_total}</b> itens no total (${placar}) — a tabela mostra as primeiras ${r.itens.length} linhas.</p>`;
+  }
   if(r.status==="pendente"){
-    const n = r.itens.filter(i => ["enviar","copiar"].includes(i.acao)).length;
+    const n = r.a_executar ?? r.itens.filter(i => ["enviar","copiar"].includes(i.acao)).length;
     html += `<p><b>Nada foi alterado ainda.</b> Ao aprovar, o aplicativo executa as ${n} ações planejadas abaixo
       (somente envios/cópias — nunca apaga nem sobrescreve).</p>
       <button class="botao aprovar" onclick="aprovar(${r.id}, ${n})">Aprovar e executar (${n})</button>

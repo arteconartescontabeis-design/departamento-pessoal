@@ -169,15 +169,30 @@ class Estado:
             saida.append(d)
         return saida
 
-    def obter(self, rid):
+    def obter(self, rid, limite_itens=None):
+        """limite_itens: só as primeiras N linhas (o painel usa 200 — abrir um
+        relatório de milhões de itens não pode travar o navegador)."""
         with self._con() as c:
             rel = c.execute("select * from relatorios where id=?", (rid,)).fetchone()
             if not rel:
                 return None
-            itens = c.execute(
-                "select * from itens where relatorio_id=? order by acao, origem", (rid,)).fetchall()
+            sql = "select * from itens where relatorio_id=? order by acao, origem"
+            parametros = [rid]
+            if limite_itens:
+                sql += " limit ?"
+                parametros.append(limite_itens)
+            itens = c.execute(sql, parametros).fetchall()
+            contagens = c.execute(
+                "select status, count(*) as n from itens where relatorio_id=? group by status",
+                (rid,)).fetchall()
+            a_executar = c.execute(
+                "select count(*) from itens where relatorio_id=? and status='planejado' "
+                "and acao in ('enviar','copiar')", (rid,)).fetchone()[0]
         d = dict(rel)
         d["params"] = json.loads(d["params"])
         d["resumo"] = json.loads(d["resumo"]) if d["resumo"] else None
         d["itens"] = [dict(i) for i in itens]
+        d["itens_contagens"] = {l["status"]: l["n"] for l in contagens}
+        d["itens_total"] = sum(d["itens_contagens"].values())
+        d["a_executar"] = a_executar
         return d

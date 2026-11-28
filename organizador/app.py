@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.9.2"
+VERSAO = "0.9.3"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -261,7 +261,7 @@ def api_relatorios():
 
 @app.get("/api/relatorio/<int:rid>")
 def api_relatorio(rid):
-    rel = db.obter(rid)
+    rel = db.obter(rid, limite_itens=200)
     if not rel:
         return jsonify({"erro": "relatório não encontrado"}), 404
     rel["andamento"] = andamentos.get(rid)
