@@ -13,6 +13,7 @@ import os
 import posixpath
 import re
 import shutil
+import threading
 import time
 import unicodedata
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -74,20 +75,71 @@ def _spec(pasta, rel):
     return str(Path(caminho) / Path(rel.replace("/", os.sep)))
 
 
-def varrer_local(pasta, cancelado=None, progresso=None):
-    if not os.path.isdir(caminhos.longo(pasta)):
-        raise ValueError(f"Pasta local não encontrada: {pasta}")
+def varrer_local(pasta, cancelado=None, progresso=None, paralelo=8):
+    """Varre listando várias pastas em paralelo e usando os dados que a
+    própria listagem traz (sem um 'stat' por arquivo) — em pasta de rede
+    isso é uma ordem de grandeza mais rápido que o passeio simples."""
+    import queue
+
     base = caminhos.longo(pasta)
+    if not os.path.isdir(base):
+        raise ValueError(f"Pasta local não encontrada: {pasta}")
     arquivos = {}
-    for raiz, _dirs, nomes in os.walk(base):
-        if cancelado:
-            cancelado()
-        _info(progresso, fase="varrendo a pasta local", arquivos=len(arquivos))
-        for nome in nomes:
-            p = os.path.join(raiz, nome)
-            st = os.stat(p)
-            rel = os.path.relpath(p, base).replace(os.sep, "/")
-            arquivos[rel] = {"tamanho": st.st_size, "hash": None, "mtime": int(st.st_mtime)}
+    trava = threading.Lock()
+    fila = queue.Queue()
+    fila.put(base)
+    pendencias = {"n": 1}
+    parar = threading.Event()
+
+    def trabalhador():
+        while True:
+            pasta_atual = fila.get()
+            if pasta_atual is None:
+                return
+            try:
+                if not parar.is_set():
+                    try:
+                        with os.scandir(pasta_atual) as listagem:
+                            for entrada in listagem:
+                                try:
+                                    if entrada.is_dir(follow_symlinks=False):
+                                        with trava:
+                                            pendencias["n"] += 1
+                                        fila.put(entrada.path)
+                                    else:
+                                        st = entrada.stat(follow_symlinks=False)
+                                        rel = os.path.relpath(
+                                            entrada.path, base).replace(os.sep, "/")
+                                        with trava:
+                                            arquivos[rel] = {
+                                                "tamanho": st.st_size, "hash": None,
+                                                "mtime": int(st.st_mtime)}
+                                except OSError:
+                                    continue
+                    except OSError:
+                        pass
+            finally:
+                with trava:
+                    pendencias["n"] -= 1
+                    acabou = pendencias["n"] == 0
+                if acabou:
+                    for _ in range(max(1, paralelo)):
+                        fila.put(None)
+
+    threads = [threading.Thread(target=trabalhador, daemon=True)
+               for _ in range(max(1, paralelo))]
+    for t in threads:
+        t.start()
+    try:
+        while any(t.is_alive() for t in threads):
+            for t in threads:
+                t.join(0.2)
+            if cancelado:
+                cancelado()
+            _info(progresso, fase="varrendo a pasta local", arquivos=len(arquivos))
+    except BaseException:
+        parar.set()
+        raise
     return arquivos
 
 
