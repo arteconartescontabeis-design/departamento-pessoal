@@ -108,6 +108,9 @@
       <div><label>Pasta de destino (nova organização)</label><input type="text" id="notas-destino"></div>
     </div>
     <div class="linha">
+      <div><label>Lista de empresas (arquivo, opcional)</label><input type="text" id="notas-empresas" placeholder="empresas.txt">
+        <div class="mini">Com a lista, só entram pastas de empresas cujo CNPJ/CPF conste nela
+        (ex.: <code>empresas.txt</code>, na pasta do aplicativo). Vazio = todas as empresas.</div></div>
       <div><label>Quantos anos para trás</label><input type="number" id="notas-anos" min="1" max="30" value="6"></div>
       <div><label>Formato das subpastas de destino</label><input type="text" id="notas-formato" value="{ano}/{mes:02d}">
         <div class="mini">Ex.: <code>{ano}/{mes:02d}</code> → 2023/05 · <code>{ano}/{mes:02d} - {mes_nome}</code> → 2023/05 - Maio</div></div>
@@ -169,6 +172,7 @@ async function carregarConfig(){
   document.getElementById("notas-origem").value = c.notas.origem || "";
   document.getElementById("notas-destino").value = c.notas.destino || "";
   document.getElementById("notas-anos").value = c.notas.anos || 6;
+  document.getElementById("notas-empresas").value = c.notas.arquivo_empresas || "";
   document.getElementById("notas-formato").value = c.notas.formato_destino || "{ano}/{mes:02d}";
 }
 
@@ -213,6 +217,7 @@ function parametros(situacao){
     destino: document.getElementById("notas-destino").value.trim(),
     anos: document.getElementById("notas-anos").value,
     formato_destino: document.getElementById("notas-formato").value.trim(),
+    arquivo_empresas: document.getElementById("notas-empresas").value.trim(),
     conferir_arquivo: document.getElementById("notas-conferir").checked};
 }
 

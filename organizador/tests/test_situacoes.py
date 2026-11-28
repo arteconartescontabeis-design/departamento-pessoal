@@ -354,6 +354,27 @@ def test_notas_conflito_de_nomes(tmp_path):
     assert destinos[1].endswith("destino/loja2/2024/03/nota.pdf")
 
 
+def test_filtro_por_lista_de_empresas(tmp_path):
+    lista = tmp_path / "empresas.txt"
+    lista.write_text("# comentário\n21.255.587/0001-50  ALEXANDRE ODORIZZI - ME\n",
+                     encoding="utf-8")
+    docs = situacoes.carregar_lista_empresas(lista)
+    assert docs == {"21255587000150"}
+
+    origem, destino = tmp_path / "Saida", tmp_path / "destino"
+    destino.mkdir()
+    _criar(origem, "AlexandreOdorizzi/2024/03/ALEXANDRE ODORIZZI - ME-21255587000150/n1.xml",
+           b"dentro")
+    _criar(origem, "OutraEmpresa/2024/03/OUTRA LTDA-99999999000199/n2.xml", b"fora")
+    resumo, itens = situacoes.analisar_notas(
+        None, str(origem), str(destino), anos=6, hoje=date(2026, 11, 26),
+        filtro_docs=docs)
+    assert resumo["a_copiar"] == 1
+    copiados = [i for i in itens if i["acao"] == "copiar"]
+    assert "AlexandreOdorizzi" in copiados[0]["destino"]
+    assert resumo.get("pastas_ignoradas_pelo_filtro") == 1
+
+
 def test_lotes_por_empresa(tmp_path):
     origem, destino = tmp_path / "Saida", tmp_path / "destino"
     destino.mkdir()

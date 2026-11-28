@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.11.1"
+VERSAO = "0.12.0"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -34,6 +34,7 @@ PADRAO = {
                    "conferir_conteudo": True},
     "notas": {"origem": "", "destino": "", "anos": 6,
               "formato_destino": "{ano}/{mes:02d}",
+              "arquivo_empresas": "",
               "apoio_no_nome": ["relatorio", "resumo", "listagem", "totais",
                                 "movimento", "conferencia", "reducao"]},
 }
@@ -122,6 +123,17 @@ def _analise(rid, situacao, params, evento, auto_executar=False):
                 bool(params.get("conferir_conteudo", True)),
                 cancelado=checar, progresso=informar)
         elif situacao == "notas":
+            filtro_docs = None
+            arquivo_empresas = (params.get("arquivo_empresas") or "").strip()
+            if arquivo_empresas:
+                caminho_lista = Path(arquivo_empresas)
+                if not caminho_lista.is_absolute():
+                    caminho_lista = AQUI / caminho_lista
+                if not caminho_lista.exists():
+                    raise ValueError(f"lista de empresas não encontrada: {caminho_lista}")
+                filtro_docs = situacoes.carregar_lista_empresas(caminho_lista)
+                if not filtro_docs:
+                    raise ValueError("a lista de empresas não tem nenhum CNPJ/CPF legível")
             cache = estado_mod.CachePeriodos(PASTA_DADOS / "cache_periodos.sqlite3")
             try:
                 resumo, itens = situacoes.analisar_notas(
@@ -133,7 +145,8 @@ def _analise(rid, situacao, params, evento, auto_executar=False):
                     cache_periodos=cache,
                     leituras_paralelas=int(config.get("leituras_paralelas", 16)),
                     palavras_apoio=config["notas"].get("apoio_no_nome"),
-                    emitir=lambda parciais: db.adicionar_itens(rid, parciais))
+                    emitir=lambda parciais: db.adicionar_itens(rid, parciais),
+                    filtro_docs=filtro_docs)
             finally:
                 cache.fechar()
         else:

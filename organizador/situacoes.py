@@ -536,6 +536,35 @@ PALAVRAS_APOIO = ["relatorio", "resumo", "listagem", "totais", "movimento",
                   "conferencia", "reducao"]
 
 
+def carregar_lista_empresas(caminho):
+    """Lê a lista de empresas (um CNPJ/CPF por linha; o resto da linha é
+    livre, ex.: razão social). -> conjunto de documentos, só dígitos."""
+    docs = set()
+    with open(caminhos.longo(caminho), encoding="utf-8", errors="ignore") as f:
+        for linha in f:
+            linha = linha.split("#", 1)[0]
+            for trecho in re.findall(r"[\d./-]{11,}", linha):
+                d = re.sub(r"\D", "", trecho)
+                if len(d) in (11, 14):
+                    docs.add(d)
+    return docs
+
+
+def _bate_documentos(rel, docs14, docs11):
+    """O caminho contém algum CNPJ (14 dígitos) ou CPF (11) da lista?"""
+    for corrida in re.findall(r"\d{11,}", rel):
+        n = len(corrida)
+        if docs14:
+            for i in range(n - 13):
+                if corrida[i:i + 14] in docs14:
+                    return True
+        if docs11:
+            for i in range(n - 10):
+                if corrida[i:i + 11] in docs11:
+                    return True
+    return False
+
+
 def _subpasta(pasta, nome):
     tipo, caminho = classificar(pasta)
     if tipo == "nuvem":
@@ -546,7 +575,7 @@ def _subpasta(pasta, nome):
 def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", hoje=None,
                    cancelado=None, progresso=None, conferir_arquivo=False,
                    cache_periodos=None, leituras_paralelas=16, palavras_apoio=None,
-                   emitir=None):
+                   emitir=None, filtro_docs=None):
     """Com origem local cheia de subpastas (uma por empresa), processa um lote
     por vez: memória pequena e constante, progresso por empresa. `emitir`,
     quando dado, recebe os itens de cada lote (gravação aos poucos)."""
@@ -569,7 +598,8 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
             or any(ano_mes_do_texto(n) != (None, None) for n in subpastas)):
         resumo, itens = _analisar_notas_pasta(
             graph, origem, destino, anos, formato, hoje, cancelado, progresso,
-            conferir_arquivo, cache_periodos, leituras_paralelas, palavras_apoio)
+            conferir_arquivo, cache_periodos, leituras_paralelas, palavras_apoio,
+            filtro_docs=filtro_docs, filtro_escopo="primeiro_nivel")
         if emitir:
             emitir(itens)
             itens = []
@@ -590,7 +620,8 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
         r, itens = _analisar_notas_pasta(
             graph, _subpasta(origem, nome), _subpasta(destino, nome),
             anos, formato, hoje, cancelado, progresso_lote,
-            conferir_arquivo, cache_periodos, leituras_paralelas, palavras_apoio)
+            conferir_arquivo, cache_periodos, leituras_paralelas, palavras_apoio,
+            filtro_docs=filtro_docs, filtro_escopo="pasta_inteira")
         for chave, valor in r.items():
             if isinstance(valor, int) and chave != "anos":
                 totais[chave] = totais.get(chave, 0) + valor
@@ -622,7 +653,8 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
 def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}",
                           hoje=None, cancelado=None, progresso=None,
                           conferir_arquivo=False, cache_periodos=None,
-                          leituras_paralelas=16, palavras_apoio=None):
+                          leituras_paralelas=16, palavras_apoio=None,
+                          filtro_docs=None, filtro_escopo="primeiro_nivel"):
     # arquivo de apoio (não é NF) acompanha a pasta da empresa em que está:
     # o período vem da pasta e a data interna não conta como divergência
     palavras_apoio = [_normalizar(p) for p in
@@ -635,6 +667,35 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
                          "(ler cada nota da nuvem baixaria todos os arquivos)")
     _info(progresso, fase="varrendo a pasta de origem")
     arquivos, _ = varrer_qualquer(graph, origem, cancelado=cancelado, progresso=progresso)
+
+    # filtro por lista de empresas: só entram pastas cujos caminhos carregam
+    # um CNPJ/CPF da lista (as subpastas das notas trazem o documento no nome)
+    pastas_correspondidas = pastas_ignoradas = ignorados_filtro = 0
+    if filtro_docs:
+        docs14 = {d for d in filtro_docs if len(d) == 14}
+        docs11 = {d for d in filtro_docs if len(d) == 11}
+        if filtro_escopo == "pasta_inteira":
+            _info(progresso, fase="conferindo a empresa contra a lista")
+            if not any(_bate_documentos(rel, docs14, docs11) for rel in arquivos):
+                return ({"arquivos_na_origem": len(arquivos), "a_copiar": 0,
+                         "pastas_ignoradas_pelo_filtro": 1,
+                         "arquivos_ignorados_pelo_filtro": len(arquivos)}, [])
+            pastas_correspondidas = 1
+        else:
+            _info(progresso, fase="separando as empresas da lista")
+            topos_ok = set()
+            for rel in arquivos:
+                topo = rel.split("/", 1)[0]
+                if topo not in topos_ok and _bate_documentos(rel, docs14, docs11):
+                    topos_ok.add(topo)
+            todos_topos = {rel.split("/", 1)[0] for rel in arquivos}
+            pastas_correspondidas = len(topos_ok)
+            pastas_ignoradas = len(todos_topos - topos_ok)
+            antes = len(arquivos)
+            arquivos = {rel: info for rel, info in arquivos.items()
+                        if rel.split("/", 1)[0] in topos_ok}
+            ignorados_filtro = antes - len(arquivos)
+
     _info(progresso, fase="varrendo a pasta de destino")
     existentes, _ = varrer_qualquer(graph, destino, vazio_se_faltar=True,
                                     cancelado=cancelado, progresso=progresso)
@@ -779,4 +840,8 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
         resumo["duplicados_identicos_copiados_com_sufixo"] = duplicados
     if renomeados:
         resumo["renomeados_por_nome_repetido"] = renomeados
+    if filtro_docs:
+        resumo["pastas_de_empresa_na_lista"] = pastas_correspondidas
+        resumo["pastas_ignoradas_pelo_filtro"] = pastas_ignoradas
+        resumo["arquivos_ignorados_pelo_filtro"] = ignorados_filtro
     return resumo, itens
