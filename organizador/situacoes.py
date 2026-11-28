@@ -536,18 +536,50 @@ PALAVRAS_APOIO = ["relatorio", "resumo", "listagem", "totais", "movimento",
                   "conferencia", "reducao"]
 
 
+_TOKENS_GENERICOS = {"ltda", "me", "epp", "eireli", "sa", "ss", "cia", "filial",
+                     "sociedade", "simples", "de", "do", "da", "dos", "das", "e"}
+
+
+def _nome_chave(texto):
+    """Nome normalizado para casamento: sem acento, sem pontuação, sem
+    LTDA/ME/EPP/números de filial."""
+    t = re.sub(r"[^a-z0-9]+", " ", _normalizar(texto))
+    tokens = [tk for tk in t.split()
+              if not tk.isdigit() and tk not in _TOKENS_GENERICOS]
+    return " ".join(tokens)
+
+
+def _nome_bate(nome_pasta, nomes_lista):
+    fn = _nome_chave(nome_pasta)
+    if len(fn) < 4:
+        return False
+    for r in nomes_lista:
+        if (fn == r or r.startswith(fn + " ") or fn.startswith(r + " ")
+                or (len(fn) >= 6 and r.startswith(fn))
+                or (len(r) >= 6 and fn.startswith(r))):
+            return True
+    return False
+
+
 def carregar_lista_empresas(caminho):
-    """Lê a lista de empresas (um CNPJ/CPF por linha; o resto da linha é
-    livre, ex.: razão social). -> conjunto de documentos, só dígitos."""
+    """Lê a lista de empresas: CNPJ/CPF por linha + razão social; linha só
+    com texto vira apelido. -> {"documentos": set, "nomes": set normalizado}."""
     docs = set()
+    nomes = set()
     with open(caminhos.longo(caminho), encoding="utf-8", errors="ignore") as f:
         for linha in f:
-            linha = linha.split("#", 1)[0]
+            linha = linha.split("#", 1)[0].strip()
+            if not linha:
+                continue
             for trecho in re.findall(r"[\d./-]{11,}", linha):
                 d = re.sub(r"\D", "", trecho)
                 if len(d) in (11, 14):
                     docs.add(d)
-    return docs
+            texto = re.sub(r"[\d./-]{11,}", " ", linha)
+            chave = _nome_chave(texto)
+            if chave:
+                nomes.add(chave)
+    return {"documentos": docs, "nomes": nomes}
 
 
 def _bate_documentos(rel, raizes8, docs11):
@@ -576,7 +608,7 @@ def _subpasta(pasta, nome):
 def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", hoje=None,
                    cancelado=None, progresso=None, conferir_arquivo=False,
                    cache_periodos=None, leituras_paralelas=16, palavras_apoio=None,
-                   emitir=None, filtro_docs=None):
+                   emitir=None, filtro_docs=None, filtro_nomes=None):
     """Com origem local cheia de subpastas (uma por empresa), processa um lote
     por vez: memória pequena e constante, progresso por empresa. `emitir`,
     quando dado, recebe os itens de cada lote (gravação aos poucos)."""
@@ -600,7 +632,8 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
         resumo, itens = _analisar_notas_pasta(
             graph, origem, destino, anos, formato, hoje, cancelado, progresso,
             conferir_arquivo, cache_periodos, leituras_paralelas, palavras_apoio,
-            filtro_docs=filtro_docs, filtro_escopo="primeiro_nivel")
+            filtro_docs=filtro_docs, filtro_nomes=filtro_nomes,
+            filtro_escopo="primeiro_nivel")
         if emitir:
             emitir(itens)
             itens = []
@@ -619,11 +652,18 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
                              + str(dados.get("fase", "")))
             _info(progresso, **dados)
 
+        # empresa casada pelo NOME da pasta entra direto; sem casar pelo nome,
+        # ainda pode casar pelo CNPJ/CPF nos caminhos dos arquivos
+        entra_pelo_nome = bool(filtro_nomes) and _nome_bate(nome, filtro_nomes)
         r, itens = _analisar_notas_pasta(
             graph, _subpasta(origem, nome), _subpasta(destino, nome),
             anos, formato, hoje, cancelado, progresso_lote,
             conferir_arquivo, cache_periodos, leituras_paralelas, palavras_apoio,
-            filtro_docs=filtro_docs, filtro_escopo="pasta_inteira")
+            filtro_docs=None if entra_pelo_nome else filtro_docs,
+            filtro_escopo="pasta_inteira")
+        if entra_pelo_nome and (filtro_docs or filtro_nomes):
+            totais["pastas_de_empresa_na_lista"] = \
+                totais.get("pastas_de_empresa_na_lista", 0) + 1
         for chave, valor in r.items():
             if isinstance(valor, int) and chave != "anos":
                 totais[chave] = totais.get(chave, 0) + valor
@@ -660,7 +700,8 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
                           hoje=None, cancelado=None, progresso=None,
                           conferir_arquivo=False, cache_periodos=None,
                           leituras_paralelas=16, palavras_apoio=None,
-                          filtro_docs=None, filtro_escopo="primeiro_nivel"):
+                          filtro_docs=None, filtro_nomes=None,
+                          filtro_escopo="primeiro_nivel"):
     # arquivo de apoio (não é NF) acompanha a pasta da empresa em que está:
     # o período vem da pasta e a data interna não conta como divergência
     palavras_apoio = [_normalizar(p) for p in
@@ -678,9 +719,9 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
     # um CNPJ/CPF da lista (as subpastas das notas trazem o documento no nome)
     pastas_correspondidas = pastas_ignoradas = ignorados_filtro = 0
     exemplos_ignoradas = []
-    if filtro_docs:
-        raizes8 = {d[:8] for d in filtro_docs if len(d) == 14}
-        docs11 = {d for d in filtro_docs if len(d) == 11}
+    if filtro_docs or (filtro_nomes and filtro_escopo == "primeiro_nivel"):
+        raizes8 = {d[:8] for d in (filtro_docs or ()) if len(d) == 14}
+        docs11 = {d for d in (filtro_docs or ()) if len(d) == 11}
         if filtro_escopo == "pasta_inteira":
             _info(progresso, fase="conferindo a empresa contra a lista")
             if not any(_bate_documentos(rel, raizes8, docs11) for rel in arquivos):
@@ -690,7 +731,9 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
             pastas_correspondidas = 1
         else:
             _info(progresso, fase="separando as empresas da lista")
-            topos_ok = set()
+            todos_nomes = {rel.split("/", 1)[0] for rel in arquivos}
+            topos_ok = {t for t in todos_nomes
+                        if filtro_nomes and _nome_bate(t, filtro_nomes)}
             for rel in arquivos:
                 topo = rel.split("/", 1)[0]
                 if topo not in topos_ok and _bate_documentos(rel, raizes8, docs11):
@@ -848,7 +891,7 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
         resumo["duplicados_identicos_copiados_com_sufixo"] = duplicados
     if renomeados:
         resumo["renomeados_por_nome_repetido"] = renomeados
-    if filtro_docs:
+    if filtro_docs or filtro_nomes:
         resumo["pastas_de_empresa_na_lista"] = pastas_correspondidas
         resumo["pastas_ignoradas_pelo_filtro"] = pastas_ignoradas
         resumo["arquivos_ignorados_pelo_filtro"] = ignorados_filtro

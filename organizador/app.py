@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.12.1"
+VERSAO = "0.12.2"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -131,9 +131,10 @@ def _analise(rid, situacao, params, evento, auto_executar=False):
                     caminho_lista = AQUI / caminho_lista
                 if not caminho_lista.exists():
                     raise ValueError(f"lista de empresas não encontrada: {caminho_lista}")
-                filtro_docs = situacoes.carregar_lista_empresas(caminho_lista)
-                if not filtro_docs:
-                    raise ValueError("a lista de empresas não tem nenhum CNPJ/CPF legível")
+                lista = situacoes.carregar_lista_empresas(caminho_lista)
+                if not lista["documentos"] and not lista["nomes"]:
+                    raise ValueError("a lista de empresas está vazia ou ilegível")
+                filtro_docs = lista
             cache = estado_mod.CachePeriodos(PASTA_DADOS / "cache_periodos.sqlite3")
             try:
                 resumo, itens = situacoes.analisar_notas(
@@ -146,7 +147,8 @@ def _analise(rid, situacao, params, evento, auto_executar=False):
                     leituras_paralelas=int(config.get("leituras_paralelas", 16)),
                     palavras_apoio=config["notas"].get("apoio_no_nome"),
                     emitir=lambda parciais: db.adicionar_itens(rid, parciais),
-                    filtro_docs=filtro_docs)
+                    filtro_docs=(filtro_docs or {}).get("documentos"),
+                    filtro_nomes=(filtro_docs or {}).get("nomes"))
             finally:
                 cache.fechar()
         else:

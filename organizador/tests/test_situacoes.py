@@ -358,8 +358,10 @@ def test_filtro_por_lista_de_empresas(tmp_path):
     lista = tmp_path / "empresas.txt"
     lista.write_text("# comentário\n21.255.587/0001-50  ALEXANDRE ODORIZZI - ME\n",
                      encoding="utf-8")
-    docs = situacoes.carregar_lista_empresas(lista)
-    assert docs == {"21255587000150"}
+    lida = situacoes.carregar_lista_empresas(lista)
+    assert lida["documentos"] == {"21255587000150"}
+    assert "alexandre odorizzi" in lida["nomes"]
+    docs = lida["documentos"]
 
     origem, destino = tmp_path / "Saida", tmp_path / "destino"
     destino.mkdir()
@@ -376,6 +378,27 @@ def test_filtro_por_lista_de_empresas(tmp_path):
     assert "AlexandreOdorizzi" in copiados[0]["destino"]
     assert resumo.get("pastas_ignoradas_pelo_filtro") == 1
     assert "OutraEmpresa" in resumo.get("exemplos_de_pastas_ignoradas", "")
+
+
+def test_filtro_casa_pelo_nome_da_pasta(tmp_path):
+    """Entrada: o CNPJ nos caminhos é do FORNECEDOR — a empresa precisa casar
+    pelo nome da pasta contra a razão social da lista."""
+    lista = tmp_path / "empresas.txt"
+    lista.write_text("29.627.077/0003-30  AZB LOG LOGISTICA LTDA 0003-30\n",
+                     encoding="utf-8")
+    lida = situacoes.carregar_lista_empresas(lista)
+    origem, destino = tmp_path / "Entrada", tmp_path / "destino"
+    destino.mkdir()
+    # arquivos sem o CNPJ da AZB no caminho (chave traz o CNPJ do fornecedor)
+    _criar(origem, "AZB LOG LOGISTICA/2024/05/42240511111111000111550010000001.xml", b"a")
+    _criar(origem, "Fora Da Lista/2024/05/42240522222222000122550010000002.xml", b"b")
+    resumo, itens = situacoes.analisar_notas(
+        None, str(origem), str(destino), anos=6, hoje=date(2026, 11, 26),
+        filtro_docs=lida["documentos"], filtro_nomes=lida["nomes"])
+    assert resumo["a_copiar"] == 1
+    assert resumo["pastas_de_empresa_na_lista"] == 1
+    copiado = [i for i in itens if i["acao"] == "copiar"][0]
+    assert "AZB LOG LOGISTICA" in copiado["destino"]
 
 
 def test_lotes_por_empresa(tmp_path):
