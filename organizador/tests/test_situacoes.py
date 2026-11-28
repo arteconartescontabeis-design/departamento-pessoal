@@ -104,6 +104,35 @@ def test_comparacao_direcao_unica(tmp_path):
     assert any(i["acao"] == "informativo" for i in itens)
 
 
+def test_corrigido_b_completa_a(tmp_path):
+    a, b, c = tmp_path / "A", tmp_path / "B", tmp_path / "Corrigido"
+    _criar(a, "EMPRESA X/Guias/2024/05/g1.pdf", b"igual")
+    _criar(a, "EMPRESA X/Guias/2024/05/g2.pdf", b"versao A")
+    _criar(b, "EMPRESA X/Guias/2024/05/g1.pdf", b"igual")
+    _criar(b, "EMPRESA X/Guias/2024/05/g2.pdf", b"versao B!!")   # diverge
+    _criar(b, "EMPRESA X/Guias/2024/05/g3.pdf", b"faltava")      # falta em A
+    _criar(b, "EMPRESA X/Alvaras/2024/05/a1.pdf", b"pasta nova") # pasta não existe em A
+
+    resumo, itens = situacoes.analisar_corrigido(None, str(a), str(b), str(c))
+    assert resumo["iguais_ja_em_a"] == 1
+    assert resumo["a_copiar"] == 2
+    assert resumo["salvos_em_dobro_por_divergencia"] == 1
+    assert resumo["pasta_inexistente_em_a"] == 1
+    destinos = sorted(i["destino"].replace("\\", "/") for i in itens if i["acao"] == "copiar")
+    assert destinos[0].endswith("Corrigido/EMPRESA X/Guias/2024/05/g2 (2).pdf")
+    assert destinos[1].endswith("Corrigido/EMPRESA X/Guias/2024/05/g3.pdf")
+    manual = [i for i in itens if i["acao"] == "manual"][0]
+    assert "não existe na referência" in manual["detalhe"]
+
+    # executa e reanalisa: nada a copiar na segunda passada
+    for i in itens:
+        if i["acao"] == "copiar":
+            situacoes.copiar_item(None, i["origem"], i["destino"])
+    resumo2, itens2 = situacoes.analisar_corrigido(None, str(a), str(b), str(c))
+    assert resumo2["a_copiar"] == 0
+    assert resumo2["ja_no_corrigido"] == 2
+
+
 def test_copiar_item_local_nao_sobrescreve(tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
     _criar(a, "novo.txt", b"abc")

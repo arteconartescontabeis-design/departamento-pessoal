@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.12.2"
+VERSAO = "0.13.0"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -31,7 +31,7 @@ PADRAO = {
               "pasta_onedrive": "Artecon Recibo/RESTORE",
               "conferir_conteudo": True},
     "comparacao": {"pasta_a": "", "pasta_b": "", "direcao": "ambas",
-                   "conferir_conteudo": True},
+                   "pasta_corrigido": "", "conferir_conteudo": True},
     "notas": {"origem": "", "destino": "", "anos": 6,
               "formato_destino": "{ano}/{mes:02d}",
               "arquivo_empresas": "",
@@ -117,11 +117,18 @@ def _analise(rid, situacao, params, evento, auto_executar=False):
                     bool(params.get("conferir_conteudo", True)),
                     cancelado=checar, progresso=informar)
         elif situacao == "comparacao":
-            resumo, itens = situacoes.analisar_comparacao(
-                nuvem, params["pasta_a"], params["pasta_b"],
-                params.get("direcao", "ambas"),
-                bool(params.get("conferir_conteudo", True)),
-                cancelado=checar, progresso=informar)
+            if (params.get("pasta_corrigido") or "").strip():
+                resumo, itens = situacoes.analisar_corrigido(
+                    nuvem, params["pasta_a"], params["pasta_b"],
+                    params["pasta_corrigido"].strip(),
+                    bool(params.get("conferir_conteudo", True)),
+                    cancelado=checar, progresso=informar)
+            else:
+                resumo, itens = situacoes.analisar_comparacao(
+                    nuvem, params["pasta_a"], params["pasta_b"],
+                    params.get("direcao", "ambas"),
+                    bool(params.get("conferir_conteudo", True)),
+                    cancelado=checar, progresso=informar)
         elif situacao == "notas":
             filtro_docs = None
             arquivo_empresas = (params.get("arquivo_empresas") or "").strip()

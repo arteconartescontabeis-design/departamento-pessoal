@@ -85,7 +85,14 @@
       <div><label>Pasta B</label><input type="text" id="comp-b"></div>
     </div>
     <div class="linha">
-      <div><label>O que copiar depois da aprovação</label>
+      <div><label>Pasta Corrigido (opcional — liga o modo "B completa A")</label>
+        <input type="text" id="comp-corrigido">
+        <div class="mini">Preenchida, muda o modo: copia para cá <b>só o que falta em A</b>, respeitando as
+        pastas que existem em A (nada de pasta nova); mesmo nome com conteúdo diferente entra como
+        "(2)" — os dois ficam salvos. A e B não são tocadas.</div></div>
+    </div>
+    <div class="linha">
+      <div><label>O que copiar depois da aprovação (modo normal, sem Corrigido)</label>
         <select id="comp-direcao">
           <option value="ambas">Completar as duas (A→B e B→A)</option>
           <option value="a_para_b">Só o que falta em B (A→B)</option>
@@ -169,6 +176,7 @@ async function carregarConfig(){
   document.getElementById("comp-a").value = c.comparacao.pasta_a || "";
   document.getElementById("comp-b").value = c.comparacao.pasta_b || "";
   document.getElementById("comp-direcao").value = c.comparacao.direcao || "ambas";
+  document.getElementById("comp-corrigido").value = c.comparacao.pasta_corrigido || "";
   document.getElementById("notas-origem").value = c.notas.origem || "";
   document.getElementById("notas-destino").value = c.notas.destino || "";
   document.getElementById("notas-anos").value = c.notas.anos || 6;
@@ -210,6 +218,7 @@ function parametros(situacao){
   if(situacao==="comparacao") return {
     pasta_a: document.getElementById("comp-a").value.trim(),
     pasta_b: document.getElementById("comp-b").value.trim(),
+    pasta_corrigido: document.getElementById("comp-corrigido").value.trim(),
     direcao: document.getElementById("comp-direcao").value,
     conferir_conteudo: document.getElementById("comp-conteudo").checked};
   return {

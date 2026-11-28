@@ -351,6 +351,94 @@ def analisar_comparacao(graph, pasta_a, pasta_b, direcao="ambas", conferir_conte
     return resumo, itens
 
 
+def analisar_corrigido(graph, pasta_a, pasta_b, pasta_corrigido,
+                       conferir_conteudo=True, cancelado=None, progresso=None):
+    """B completa A numa pasta separada (Corrigido): copia só o que falta,
+    respeitando as pastas que EXISTEM em A (nada de pasta nova); mesmo nome
+    com conteúdo diferente entra como ' (2)' — os dois ficam salvos."""
+    _info(progresso, fase="varrendo a pasta A (referência)")
+    va, _ = varrer_qualquer(graph, pasta_a, cancelado=cancelado, progresso=progresso)
+    _info(progresso, fase="varrendo a pasta B (fonte)")
+    vb, _ = varrer_qualquer(graph, pasta_b, cancelado=cancelado, progresso=progresso)
+    _info(progresso, fase="varrendo a pasta Corrigido")
+    vc, _ = varrer_qualquer(graph, pasta_corrigido, vazio_se_faltar=True,
+                            cancelado=cancelado, progresso=progresso)
+
+    pastas_de_a = {""}
+    for rel in va:
+        d = posixpath.dirname(rel)
+        while d and d.casefold() not in pastas_de_a:
+            pastas_de_a.add(d.casefold())
+            d = posixpath.dirname(d)
+    va_cf = {rel.casefold(): info for rel, info in va.items()}
+    vc_cf = {rel.casefold(): info for rel, info in vc.items()}
+
+    itens = []
+    iguais = ja_no_corrigido = divergentes = 0
+    ocupadas = set()
+    inicio = time.time()
+    for n, (rel, info) in enumerate(sorted(vb.items())):
+        if cancelado:
+            cancelado()
+        if n % 2000 == 0:
+            _info(progresso, fase="comparando B com A", feitos=n, total=len(vb),
+                  inicio_fase=inicio)
+        pasta_do_arquivo = posixpath.dirname(rel).casefold()
+        if pasta_do_arquivo not in pastas_de_a:
+            itens.append({"acao": "manual", "origem": _spec(pasta_b, rel),
+                          "tamanho": info["tamanho"],
+                          "detalhe": "a pasta deste arquivo não existe na referência (A) — revisar"})
+            continue
+        existente = va_cf.get(rel.casefold())
+        sufixo_nota = ""
+        rel_destino = rel
+        if existente is not None:
+            mesmo_tamanho = existente["tamanho"] == info["tamanho"]
+            mesmo_conteudo = mesmo_tamanho
+            if mesmo_tamanho and conferir_conteudo:
+                mesmo_conteudo = _conteudo_igual(_spec(pasta_a, rel), _spec(pasta_b, rel))
+            if mesmo_conteudo:
+                iguais += 1
+                continue
+            rel_destino = _com_sufixo(rel, 2)
+            divergentes += 1
+            sufixo_nota = (" — existe em A com conteúdo diferente: os dois ficam salvos"
+                           f' (este como "{posixpath.basename(rel_destino)}")')
+        # vaga no Corrigido (reexecução conta o que já está lá)
+        vez = 2 if rel_destino != rel else 1
+        while True:
+            ja = vc_cf.get(rel_destino.casefold())
+            if ja and ja["tamanho"] == info["tamanho"]:
+                rel_destino = None  # já está no Corrigido
+                break
+            if (ja is None and rel_destino.casefold() not in ocupadas):
+                break
+            vez += 1
+            rel_destino = _com_sufixo(rel, vez)
+        if rel_destino is None:
+            ja_no_corrigido += 1
+            continue
+        ocupadas.add(rel_destino.casefold())
+        itens.append({"acao": "copiar", "origem": _spec(pasta_b, rel),
+                      "destino": _spec(pasta_corrigido, rel_destino),
+                      "tamanho": info["tamanho"],
+                      "detalhe": "faltava em A" + sufixo_nota})
+
+    resumo = {
+        "pasta_a_referencia": pasta_a, "pasta_b_fonte": pasta_b,
+        "pasta_corrigido": pasta_corrigido,
+        "arquivos_em_a": len(va), "arquivos_em_b": len(vb),
+        "iguais_ja_em_a": iguais,
+        "a_copiar": sum(1 for i in itens if i["acao"] == "copiar"),
+        "ja_no_corrigido": ja_no_corrigido,
+        "salvos_em_dobro_por_divergencia": divergentes,
+        "pasta_inexistente_em_a": sum(1 for i in itens if i["acao"] == "manual"),
+        "volume_a_copiar": _volume(sum(i["tamanho"] or 0 for i in itens
+                                       if i["acao"] == "copiar")),
+    }
+    return resumo, itens
+
+
 def copiar_item(graph, origem, destino):
     """Copia sem nunca sobrescrever, em qualquer combinação local/nuvem."""
     to, co = classificar(origem)
