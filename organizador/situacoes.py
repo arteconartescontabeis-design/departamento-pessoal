@@ -385,14 +385,36 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
 
     itens = []
     iguais = ja_no_corrigido = divergentes = 0
+    da_referencia = 0
     ocupadas = set()
     inicio = time.time()
+
+    # 1ª camada: TUDO que há na referência (B) vai para o Corrigido
+    for n, (rel, info) in enumerate(sorted(va.items())):
+        if cancelado:
+            cancelado()
+        if n % 2000 == 0:
+            _info(progresso, fase="copiando a base da referência (B)", feitos=n,
+                  total=len(va), inicio_fase=inicio)
+        ja = vc_cf.get(rel.casefold())
+        if ja and ja["tamanho"] == info["tamanho"]:
+            ja_no_corrigido += 1
+            ocupadas.add(rel.casefold())
+            continue
+        ocupadas.add(rel.casefold())
+        itens.append({"acao": "copiar", "origem": _spec(pasta_referencia, rel),
+                      "destino": _spec(pasta_corrigido, rel),
+                      "tamanho": info["tamanho"],
+                      "detalhe": "base da referência (B)"})
+        da_referencia += 1
+
+    # 2ª camada: o que existe em A e falta em B
     for n, (rel, info) in enumerate(sorted(vb.items())):
         if cancelado:
             cancelado()
         if n % 2000 == 0:
-            _info(progresso, fase="comparando B com A", feitos=n, total=len(vb),
-                  inicio_fase=inicio)
+            _info(progresso, fase="completando com os faltantes de A", feitos=n,
+                  total=len(vb), inicio_fase=inicio)
         topo = rel.split("/", 1)[0] if "/" in rel else None
         if topo and topo.casefold() not in topos_b:
             itens.append({"acao": "manual", "origem": _spec(pasta_fonte, rel),
@@ -461,6 +483,9 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
         "pasta_corrigido": pasta_corrigido,
         "arquivos_na_fonte_a": len(vb), "arquivos_na_referencia_b": len(va),
         "iguais_ja_na_referencia": iguais,
+        "base_da_referencia_a_copiar": da_referencia,
+        "faltantes_de_a_a_copiar": sum(1 for i in itens if i["acao"] == "copiar")
+                                   - da_referencia,
         "a_copiar": sum(1 for i in itens if i["acao"] == "copiar"),
         "ja_no_corrigido": ja_no_corrigido,
         "salvos_em_dobro_por_divergencia": divergentes,

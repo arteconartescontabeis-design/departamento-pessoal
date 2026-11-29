@@ -120,13 +120,21 @@ def test_corrigido_a_completa_b(tmp_path):
 
     resumo, itens = situacoes.analisar_corrigido(None, str(a), str(b), str(c))
     assert resumo["iguais_ja_na_referencia"] == 1
-    assert resumo["a_copiar"] == 3
+    # Corrigido = TODA a base de B (g1, g2) + faltantes de A (d1, g2 (2), g3)
+    assert resumo["base_da_referencia_a_copiar"] == 2
+    assert resumo["faltantes_de_a_a_copiar"] == 3
+    assert resumo["a_copiar"] == 5
     assert resumo["salvos_em_dobro_por_divergencia"] == 1
     assert resumo["pasta_inexistente_na_referencia"] == 1
     destinos = sorted(i["destino"].replace("\\", "/") for i in itens if i["acao"] == "copiar")
     assert destinos[0].endswith("Corrigido/DIRF/2022/d1.pdf")
-    assert destinos[1].endswith("Corrigido/Guias/2024/05/g2 (2).pdf")
-    assert destinos[2].endswith("Corrigido/Guias/2025/07/g3.pdf")
+    assert destinos[1].endswith("Corrigido/Guias/2024/05/g1.pdf")
+    assert destinos[2].endswith("Corrigido/Guias/2024/05/g2 (2).pdf")
+    assert destinos[3].endswith("Corrigido/Guias/2024/05/g2.pdf")
+    assert destinos[4].endswith("Corrigido/Guias/2025/07/g3.pdf")
+    g2_base = next(i for i in itens if i["destino"].replace("\\", "/")
+                   .endswith("Guias/2024/05/g2.pdf"))
+    assert "base da referência" in g2_base["detalhe"]
     manual = [i for i in itens if i["acao"] == "manual"][0]
     assert 'a pasta "Alvaras" não existe' in manual["detalhe"]
     # o Corrigido espelha TODAS as pastas de 1º nível de B (Guias e DIRF)
@@ -142,7 +150,7 @@ def test_corrigido_a_completa_b(tmp_path):
             situacoes.criar_pasta_destino(None, i["destino"])
     resumo2, itens2 = situacoes.analisar_corrigido(None, str(a), str(b), str(c))
     assert resumo2["a_copiar"] == 0
-    assert resumo2["ja_no_corrigido"] == 3
+    assert resumo2["ja_no_corrigido"] == 5
     assert resumo2["pastas_da_estrutura_a_criar"] == 0
     import os as _os
     assert sorted(_os.listdir(c)) == ["DIRF", "Guias"]
