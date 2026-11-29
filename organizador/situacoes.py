@@ -487,7 +487,9 @@ def ano_mes_do_texto(texto):
     if m:
         return int(m.group(1)), _MESES[m.group(2)[:3]]
     ano = mes = None
-    m = re.search(r"\b" + _RE_NOME_MES + r"\b", t)
+    # nome de mês sozinho só vale quando a pasta é ESSENCIALMENTE o mês
+    # ("Maio", "05 - Maio") — "Sabor do Mar" não é março
+    m = re.fullmatch(r"\s*(?:\d{1,2}[\s._-]*)?" + _RE_NOME_MES + r"\s*", t)
     if m:
         mes = _MESES[m.group(1)[:3]]
     m = re.fullmatch(r"\s*(0?[1-9]|1[0-2])\s*", t)

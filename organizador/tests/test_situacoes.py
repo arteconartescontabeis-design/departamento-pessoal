@@ -33,6 +33,8 @@ def test_ano_e_mes_juntos(texto, esperado):
     ("Maio", None, 5),
     ("05", None, 5),
     ("Fornecedores", None, None),
+    ("Sabor do Mar", None, None),     # "Mar" aqui é o oceano, não março
+    ("Comercial Maio e Filhos", None, None),
     ("20230512", None, None),   # parece data com dia: não arriscar
     ("Sala 13", None, None),
 ])
