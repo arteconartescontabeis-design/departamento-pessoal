@@ -107,25 +107,28 @@ def test_comparacao_direcao_unica(tmp_path):
 
 
 def test_corrigido_a_completa_b(tmp_path):
-    # A = fonte dos arquivos; B = referência (dita as pastas)
+    # A = fonte dos arquivos; B = referência: a régua é o 1º nível (categorias)
     a, b, c = tmp_path / "A", tmp_path / "B", tmp_path / "Corrigido"
-    _criar(b, "EMPRESA X/Guias/2024/05/g1.pdf", b"igual")
-    _criar(b, "EMPRESA X/Guias/2024/05/g2.pdf", b"versao B")
-    _criar(a, "EMPRESA X/Guias/2024/05/g1.pdf", b"igual")
-    _criar(a, "EMPRESA X/Guias/2024/05/g2.pdf", b"versao A!!")   # diverge
-    _criar(a, "EMPRESA X/Guias/2024/05/g3.pdf", b"faltava")      # falta em B
-    _criar(a, "EMPRESA X/Alvaras/2024/05/a1.pdf", b"pasta nova") # pasta não existe em B
+    _criar(b, "Guias/2024/05/g1.pdf", b"igual")
+    _criar(b, "Guias/2024/05/g2.pdf", b"versao B")
+    (b / "DIRF").mkdir()                                  # categoria VAZIA em B
+    _criar(a, "Guias/2024/05/g1.pdf", b"igual")
+    _criar(a, "Guias/2024/05/g2.pdf", b"versao A!!")      # diverge
+    _criar(a, "Guias/2025/07/g3.pdf", b"faltava")         # ano novo dentro de Guias
+    _criar(a, "DIRF/2022/d1.pdf", b"categoria vazia ok")  # DIRF existe em B (vazia)
+    _criar(a, "Alvaras/2024/05/a1.pdf", b"categoria nova")  # Alvaras NÃO existe em B
 
     resumo, itens = situacoes.analisar_corrigido(None, str(a), str(b), str(c))
     assert resumo["iguais_ja_na_referencia"] == 1
-    assert resumo["a_copiar"] == 2
+    assert resumo["a_copiar"] == 3
     assert resumo["salvos_em_dobro_por_divergencia"] == 1
     assert resumo["pasta_inexistente_na_referencia"] == 1
     destinos = sorted(i["destino"].replace("\\", "/") for i in itens if i["acao"] == "copiar")
-    assert destinos[0].endswith("Corrigido/EMPRESA X/Guias/2024/05/g2 (2).pdf")
-    assert destinos[1].endswith("Corrigido/EMPRESA X/Guias/2024/05/g3.pdf")
+    assert destinos[0].endswith("Corrigido/DIRF/2022/d1.pdf")
+    assert destinos[1].endswith("Corrigido/Guias/2024/05/g2 (2).pdf")
+    assert destinos[2].endswith("Corrigido/Guias/2025/07/g3.pdf")
     manual = [i for i in itens if i["acao"] == "manual"][0]
-    assert "não existe na referência" in manual["detalhe"]
+    assert 'a pasta "Alvaras" não existe' in manual["detalhe"]
 
     # executa e reanalisa: nada a copiar na segunda passada
     for i in itens:

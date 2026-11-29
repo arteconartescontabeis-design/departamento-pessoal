@@ -365,12 +365,20 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
     vc, _ = varrer_qualquer(graph, pasta_corrigido, vazio_se_faltar=True,
                             cancelado=cancelado, progresso=progresso)
 
-    pastas_de_a = {""}
-    for rel in va:
-        d = posixpath.dirname(rel)
-        while d and d.casefold() not in pastas_de_a:
-            pastas_de_a.add(d.casefold())
-            d = posixpath.dirname(d)
+    # a régua da referência é o PRIMEIRO nível (as categorias: DIRF, Guias,
+    # PGDAS...): existindo a categoria em B, os níveis internos (ano/mês)
+    # são criados livremente no Corrigido
+    tipo_b, caminho_b = classificar(pasta_referencia)
+    topos_b = set()
+    if tipo_b == "local":
+        try:
+            with os.scandir(caminhos.longo(caminho_b)) as listagem:
+                topos_b = {e.name.casefold() for e in listagem
+                           if e.is_dir(follow_symlinks=False)}
+        except OSError:
+            pass
+    if not topos_b:
+        topos_b = {rel.split("/", 1)[0].casefold() for rel in va if "/" in rel}
     va_cf = {rel.casefold(): info for rel, info in va.items()}
     vc_cf = {rel.casefold(): info for rel, info in vc.items()}
 
@@ -384,11 +392,11 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
         if n % 2000 == 0:
             _info(progresso, fase="comparando B com A", feitos=n, total=len(vb),
                   inicio_fase=inicio)
-        pasta_do_arquivo = posixpath.dirname(rel).casefold()
-        if pasta_do_arquivo not in pastas_de_a:
+        topo = rel.split("/", 1)[0] if "/" in rel else None
+        if topo and topo.casefold() not in topos_b:
             itens.append({"acao": "manual", "origem": _spec(pasta_fonte, rel),
                           "tamanho": info["tamanho"],
-                          "detalhe": "a pasta deste arquivo não existe na referência (B) — revisar"})
+                          "detalhe": f'a pasta "{topo}" não existe na referência (B) — revisar'})
             continue
         existente = va_cf.get(rel.casefold())
         sufixo_nota = ""
