@@ -436,6 +436,26 @@ def test_filtro_casa_pelo_nome_da_pasta(tmp_path):
     assert "AZB LOG LOGISTICA" in copiado["destino"]
 
 
+def test_entrada_sem_cnpj_so_casa_pelo_nome(tmp_path):
+    """Entrada: a chave carrega o CNPJ do FORNECEDOR — com casar_por_cnpj
+    desligado, empresa de fora não entra nem que compre de um cliente."""
+    lista = tmp_path / "empresas.txt"
+    lista.write_text("21.255.587/0001-50  ALEXANDRE ODORIZZI - ME\n", encoding="utf-8")
+    lida = situacoes.carregar_lista_empresas(lista)
+    origem, destino = tmp_path / "Entrada", tmp_path / "destino"
+    destino.mkdir()
+    # Acacia comprou do Odorizzi: a chave na pasta dela tem o CNPJ DELE (válido!)
+    _criar(origem, "Acacia/2024/03/42240321255587000150550010000001.xml", b"fora")
+    _criar(origem, "Alexandre Odorizzi/2024/03/nota.xml", b"dentro")
+    resumo, itens = situacoes.analisar_notas(
+        None, str(origem), str(destino), anos=6, hoje=date(2026, 11, 26),
+        filtro_docs=lida["documentos"], filtro_nomes=lida["nomes"],
+        casar_por_cnpj=False)
+    assert resumo["a_copiar"] == 1
+    assert "Alexandre Odorizzi" in [i for i in itens if i["acao"] == "copiar"][0]["destino"]
+    assert "Acacia" in resumo.get("exemplos_de_pastas_ignoradas", "")
+
+
 def test_lotes_por_empresa(tmp_path):
     origem, destino = tmp_path / "Saida", tmp_path / "destino"
     destino.mkdir()

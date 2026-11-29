@@ -125,6 +125,10 @@
     <label style="font-weight:400"><input type="checkbox" id="notas-conferir" checked>
       Ler a data de emissão <b>dentro</b> de cada nota (XML/PDF) e conferir com a pasta — divergência vira
       "atenção", nunca é copiada no palpite</label>
+    <label style="font-weight:400"><input type="checkbox" id="notas-cnpj" checked>
+      Casar empresas também pelo <b>CNPJ nos caminhos</b> — ligado para <b>Saída/Serviço</b>
+      (o CNPJ é da própria empresa); <b>desligue para Entrada</b> (lá o CNPJ é do fornecedor
+      e incluiria empresa de fora)</label>
     <label style="font-weight:400"><input type="checkbox" id="auto-notas">
       Executar automaticamente após a análise (sem segunda confirmação)</label>
     <button class="botao" onclick="analisar('notas')">Analisar (só leitura)</button>
@@ -227,6 +231,7 @@ function parametros(situacao){
     anos: document.getElementById("notas-anos").value,
     formato_destino: document.getElementById("notas-formato").value.trim(),
     arquivo_empresas: document.getElementById("notas-empresas").value.trim(),
+    casar_por_cnpj: document.getElementById("notas-cnpj").checked,
     conferir_arquivo: document.getElementById("notas-conferir").checked};
 }
 

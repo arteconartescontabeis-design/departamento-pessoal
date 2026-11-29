@@ -715,7 +715,8 @@ def _subpasta(pasta, nome):
 def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", hoje=None,
                    cancelado=None, progresso=None, conferir_arquivo=False,
                    cache_periodos=None, leituras_paralelas=16, palavras_apoio=None,
-                   emitir=None, filtro_docs=None, filtro_nomes=None):
+                   emitir=None, filtro_docs=None, filtro_nomes=None,
+                   casar_por_cnpj=True):
     """Com origem local cheia de subpastas (uma por empresa), processa um lote
     por vez: memória pequena e constante, progresso por empresa. `emitir`,
     quando dado, recebe os itens de cada lote (gravação aos poucos)."""
@@ -739,7 +740,8 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
         resumo, itens = _analisar_notas_pasta(
             graph, origem, destino, anos, formato, hoje, cancelado, progresso,
             conferir_arquivo, cache_periodos, leituras_paralelas, palavras_apoio,
-            filtro_docs=filtro_docs, filtro_nomes=filtro_nomes,
+            filtro_docs=filtro_docs if casar_por_cnpj else None,
+            filtro_nomes=filtro_nomes,
             filtro_escopo="primeiro_nivel")
         if emitir:
             emitir(itens)
@@ -761,8 +763,15 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
             _info(progresso, **dados)
 
         # empresa casada pelo NOME da pasta entra direto; sem casar pelo nome,
-        # ainda pode casar pelo CNPJ/CPF nos caminhos dos arquivos
+        # ainda pode casar pelo CNPJ/CPF nos caminhos (quando habilitado —
+        # na ENTRADA o CNPJ é do fornecedor e não identifica a empresa)
         entra_pelo_nome = bool(filtro_nomes) and _nome_bate(nome, filtro_nomes)
+        if ((filtro_docs or filtro_nomes) and not entra_pelo_nome
+                and not casar_por_cnpj):
+            ignoradas_nomes.append(nome)
+            totais["pastas_ignoradas_pelo_filtro"] = \
+                totais.get("pastas_ignoradas_pelo_filtro", 0) + 1
+            continue
         r, itens = _analisar_notas_pasta(
             graph, _subpasta(origem, nome), _subpasta(destino, nome),
             anos, formato, hoje, cancelado, progresso_lote,

@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.13.5"
+VERSAO = "0.14.0"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -156,7 +156,8 @@ def _analise(rid, situacao, params, evento, auto_executar=False):
                     palavras_apoio=config["notas"].get("apoio_no_nome"),
                     emitir=lambda parciais: db.adicionar_itens(rid, parciais),
                     filtro_docs=(filtro_docs or {}).get("documentos"),
-                    filtro_nomes=(filtro_docs or {}).get("nomes"))
+                    filtro_nomes=(filtro_docs or {}).get("nomes"),
+                    casar_por_cnpj=bool(params.get("casar_por_cnpj", True)))
             finally:
                 cache.fechar()
         else:
