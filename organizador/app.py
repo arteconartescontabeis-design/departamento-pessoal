@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.15.1"
+VERSAO = "0.15.2"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -224,7 +224,8 @@ def _retomar_interrompidos(pendentes):
 def _execucao(rid, evento):
     rel = db.obter(rid)
     plano = [i for i in rel["itens"]
-             if i["status"] == "planejado" and i["acao"] in ("enviar", "copiar")]
+             if i["status"] == "planejado"
+             and i["acao"] in ("enviar", "copiar", "criar_pasta")]
     # acima de ~20 a Microsoft costuma frear (429); o app re-tenta sozinho,
     # mas o ganho real tende a sumir — meça antes de subir mais
     paralelo = max(1, min(64, int(config.get("transferencias_paralelas", 8))))
@@ -251,6 +252,8 @@ def _execucao(rid, evento):
         try:
             if item["acao"] == "enviar":
                 situacoes.executar_envio_item(nuvem, item)
+            elif item["acao"] == "criar_pasta":
+                situacoes.criar_pasta_destino(nuvem, item["destino"])
             else:
                 situacoes.copiar_item(nuvem, item["origem"], item["destino"])
             anotar(item["id"], "ok")

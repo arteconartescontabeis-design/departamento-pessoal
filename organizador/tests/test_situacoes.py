@@ -129,14 +129,23 @@ def test_corrigido_a_completa_b(tmp_path):
     assert destinos[2].endswith("Corrigido/Guias/2025/07/g3.pdf")
     manual = [i for i in itens if i["acao"] == "manual"][0]
     assert 'a pasta "Alvaras" não existe' in manual["detalhe"]
+    # o Corrigido espelha TODAS as pastas de 1º nível de B (Guias e DIRF)
+    criar = sorted(i["destino"].replace("\\", "/") for i in itens
+                   if i["acao"] == "criar_pasta")
+    assert len(criar) == 2 and criar[0].endswith("Corrigido/DIRF")
 
-    # executa e reanalisa: nada a copiar na segunda passada
+    # executa e reanalisa: nada a copiar/criar na segunda passada
     for i in itens:
         if i["acao"] == "copiar":
             situacoes.copiar_item(None, i["origem"], i["destino"])
+        elif i["acao"] == "criar_pasta":
+            situacoes.criar_pasta_destino(None, i["destino"])
     resumo2, itens2 = situacoes.analisar_corrigido(None, str(a), str(b), str(c))
     assert resumo2["a_copiar"] == 0
     assert resumo2["ja_no_corrigido"] == 3
+    assert resumo2["pastas_da_estrutura_a_criar"] == 0
+    import os as _os
+    assert sorted(_os.listdir(c)) == ["DIRF", "Guias"]
 
 
 def test_copiar_item_local_nao_sobrescreve(tmp_path):

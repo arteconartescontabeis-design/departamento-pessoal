@@ -369,16 +369,17 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
     # PGDAS...): existindo a categoria em B, os níveis internos (ano/mês)
     # são criados livremente no Corrigido
     tipo_b, caminho_b = classificar(pasta_referencia)
-    topos_b = set()
+    topos_b_nomes = []
     if tipo_b == "local":
         try:
             with os.scandir(caminhos.longo(caminho_b)) as listagem:
-                topos_b = {e.name.casefold() for e in listagem
-                           if e.is_dir(follow_symlinks=False)}
+                topos_b_nomes = [e.name for e in listagem
+                                 if e.is_dir(follow_symlinks=False)]
         except OSError:
             pass
-    if not topos_b:
-        topos_b = {rel.split("/", 1)[0].casefold() for rel in va if "/" in rel}
+    if not topos_b_nomes:
+        topos_b_nomes = sorted({rel.split("/", 1)[0] for rel in va if "/" in rel})
+    topos_b = {n.casefold() for n in topos_b_nomes}
     va_cf = {rel.casefold(): info for rel, info in va.items()}
     vc_cf = {rel.casefold(): info for rel, info in vc.items()}
 
@@ -434,7 +435,28 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
                       "tamanho": info["tamanho"],
                       "detalhe": "faltava na referência (B)" + sufixo_nota})
 
+    # o Corrigido espelha TODAS as pastas de 1º nível de B, mesmo as que não
+    # receberam arquivo nenhum
+    tipo_c, caminho_c = classificar(pasta_corrigido)
+    tops_corrigido = {rel.split("/", 1)[0].casefold() for rel in vc if "/" in rel}
+    if tipo_c == "local":
+        try:
+            with os.scandir(caminhos.longo(caminho_c)) as listagem:
+                tops_corrigido |= {e.name.casefold() for e in listagem
+                                   if e.is_dir(follow_symlinks=False)}
+        except OSError:
+            pass
+    pastas_a_criar = 0
+    for nome_topo in sorted(topos_b_nomes):
+        if nome_topo.casefold() not in tops_corrigido:
+            itens.append({"acao": "criar_pasta",
+                          "destino": _spec(pasta_corrigido, nome_topo),
+                          "tamanho": None,
+                          "detalhe": "pasta da estrutura da referência (B)"})
+            pastas_a_criar += 1
+
     resumo = {
+        "pastas_da_estrutura_a_criar": pastas_a_criar,
         "pasta_fonte_a": pasta_fonte, "pasta_referencia_b": pasta_referencia,
         "pasta_corrigido": pasta_corrigido,
         "arquivos_na_fonte_a": len(vb), "arquivos_na_referencia_b": len(va),
@@ -450,6 +472,15 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
 
 
 _pastas_ja_criadas = set()
+
+
+def criar_pasta_destino(graph, destino):
+    tipo, caminho = classificar(destino)
+    if tipo == "local":
+        os.makedirs(caminhos.longo(caminho), exist_ok=True)
+    else:
+        graph.garantir_pasta(caminho)
+    return "pasta criada"
 
 
 def copiar_item(graph, origem, destino):
