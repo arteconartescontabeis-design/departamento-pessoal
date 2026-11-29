@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.15.0"
+VERSAO = "0.15.1"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -232,6 +232,7 @@ def _execucao(rid, evento):
     trava = threading.Lock()
     contagem = {"feitos": 0, "erros": 0}
     pendentes_db = []
+    trava_db = threading.Lock()   # um escritor por vez: sem "database is locked"
 
     def anotar(item_id, status, erro=None):
         lote = None
@@ -241,7 +242,8 @@ def _execucao(rid, evento):
                 lote = pendentes_db[:]
                 pendentes_db.clear()
         if lote:
-            db.atualizar_itens_lote(lote)
+            with trava_db:
+                db.atualizar_itens_lote(lote)
 
     def um_item(item):
         if evento.is_set():
