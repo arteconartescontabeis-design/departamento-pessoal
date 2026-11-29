@@ -28,6 +28,11 @@ if errorlevel 1 (
 echo Instalando dependencias...
 pip install -q -r requirements.txt
 
+if exist config.json (
+    echo Ajustando o config: transferencias_paralelas = 32...
+    python -c "import json;p='config.json';c=json.load(open(p,encoding='utf-8'));c['transferencias_paralelas']=max(32,int(c.get('transferencias_paralelas',8)));open(p,'w',encoding='utf-8').write(json.dumps(c,ensure_ascii=False,indent=2))"
+)
+
 echo.
 findstr /C:"VERSAO = " app.py
 echo Atualizado. Use o Ligar.bat para abrir.

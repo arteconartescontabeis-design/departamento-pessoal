@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.14.3"
+VERSAO = "0.14.4"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -25,7 +25,7 @@ PADRAO = {
     "client_id": "",
     "tenant": "organizations",
     "porta": 8765,
-    "transferencias_paralelas": 8,
+    "transferencias_paralelas": 32,
     "leituras_paralelas": 16,
     "envio": {"pasta_local": "F:\\Artecon Recibo\\RESTORE",
               "pasta_onedrive": "Artecon Recibo/RESTORE",
