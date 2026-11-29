@@ -88,12 +88,16 @@
       <div><label>Pasta Corrigido (opcional — liga o modo "A completa B")</label>
         <input type="text" id="comp-corrigido">
         <div class="mini">Preenchida, muda o modo: copia para cá os arquivos <b>da pasta A que faltam na
-        pasta B</b>, respeitando as pastas de <b>primeiro nível</b> que existem em B (DIRF, Guias...);
-        os níveis internos (ano/mês) são criados livremente. Mesmo nome com conteúdo diferente entra
+        pasta B</b>, <b>somente</b> dentro das pastas de <b>primeiro nível</b> que existem em B (DIRF, Guias...);
+        os níveis internos (ano/mês) são criados livremente. Pastas que só A possui ficam de fora
+        (o resumo mostra quais). Mesmo nome com conteúdo diferente entra
         como "(2)" — os dois ficam salvos. A e B não são tocadas.</div>
         <label style="font-weight:400"><input type="checkbox" id="comp-por-empresa">
           <b>Processar por empresa</b>: A e B são pastas-mãe (uma subpasta por empresa) —
-          o Corrigido sai como <code>Corrigido\EMPRESA\...</code>, empresa por empresa</label></div>
+          o Corrigido sai como <code>Corrigido\EMPRESA\...</code>, empresa por empresa
+          (empresa que só existe em A entra inteira)</label>
+        <label style="font-weight:400"><input type="checkbox" id="comp-levar-novas">
+          Levar também as pastas que <b>só A</b> possui (fora da estrutura do B)</label></div>
     </div>
     <div class="linha">
       <div><label>O que copiar depois da aprovação (modo normal, sem Corrigido)</label>
@@ -185,6 +189,8 @@ async function carregarConfig(){
   document.getElementById("comp-b").value = c.comparacao.pasta_b || "";
   document.getElementById("comp-direcao").value = c.comparacao.direcao || "ambas";
   document.getElementById("comp-corrigido").value = c.comparacao.pasta_corrigido || "";
+  document.getElementById("comp-por-empresa").checked = !!c.comparacao.por_empresa;
+  document.getElementById("comp-levar-novas").checked = !!c.comparacao.levar_pastas_novas;
   document.getElementById("notas-origem").value = c.notas.origem || "";
   document.getElementById("notas-destino").value = c.notas.destino || "";
   document.getElementById("notas-anos").value = c.notas.anos || 6;
@@ -228,6 +234,7 @@ function parametros(situacao){
     pasta_b: document.getElementById("comp-b").value.trim(),
     pasta_corrigido: document.getElementById("comp-corrigido").value.trim(),
     por_empresa: document.getElementById("comp-por-empresa").checked,
+    levar_pastas_novas: document.getElementById("comp-levar-novas").checked,
     direcao: document.getElementById("comp-direcao").value,
     conferir_conteudo: document.getElementById("comp-conteudo").checked};
   return {

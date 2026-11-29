@@ -116,33 +116,43 @@ def test_corrigido_a_completa_b(tmp_path):
     _criar(a, "Guias/2024/05/g2.pdf", b"versao A!!")      # diverge
     _criar(a, "Guias/2025/07/g3.pdf", b"faltava")         # ano novo dentro de Guias
     _criar(a, "DIRF/2022/d1.pdf", b"categoria vazia ok")  # DIRF existe em B (vazia)
-    _criar(a, "Alvaras/2024/05/a1.pdf", b"categoria nova")  # pasta nova de A: vai junto
+    _criar(a, "Alvaras/2024/05/a1.pdf", b"categoria nova")  # pasta só de A: fica de fora
 
     resumo, itens = situacoes.analisar_corrigido(None, str(a), str(b), str(c))
     assert resumo["iguais_ja_na_referencia"] == 1
-    # Corrigido = TODA a base de B (g1, g2) + faltantes de A (d1, g2 (2), g3, a1)
+    # Corrigido = TODA a base de B (g1, g2) + faltantes de A (d1, g2 (2), g3);
+    # Alvaras só existe em A: NÃO entra, mas o resumo conta e dá exemplos
     assert resumo["base_da_referencia_a_copiar"] == 2
-    assert resumo["faltantes_de_a_a_copiar"] == 4
-    assert resumo["a_copiar"] == 6
+    assert resumo["faltantes_de_a_a_copiar"] == 3
+    assert resumo["a_copiar"] == 5
     assert resumo["salvos_em_dobro_por_divergencia"] == 1
-    assert resumo["pastas_novas_de_a_levadas"] == 1
-    assert "Alvaras" in resumo["exemplos_de_pastas_novas_de_a"]
+    assert resumo["pastas_novas_de_a_levadas"] == 0
+    assert resumo["pastas_de_a_fora_do_b"] == 1
+    assert resumo["arquivos_de_a_fora_do_b"] == 1
+    assert "Alvaras" in resumo["exemplos_de_pastas_de_a_fora_do_b"]
     destinos = sorted(i["destino"].replace("\\", "/") for i in itens if i["acao"] == "copiar")
-    assert destinos[0].endswith("Corrigido/Alvaras/2024/05/a1.pdf")
-    assert destinos[1].endswith("Corrigido/DIRF/2022/d1.pdf")
-    assert destinos[2].endswith("Corrigido/Guias/2024/05/g1.pdf")
-    assert destinos[3].endswith("Corrigido/Guias/2024/05/g2 (2).pdf")
-    assert destinos[4].endswith("Corrigido/Guias/2024/05/g2.pdf")
-    assert destinos[5].endswith("Corrigido/Guias/2025/07/g3.pdf")
-    a1 = next(i for i in itens if i["destino"].replace("\\", "/")
-              .endswith("Alvaras/2024/05/a1.pdf"))
-    assert "pasta nova de A" in a1["detalhe"]
+    assert destinos[0].endswith("Corrigido/DIRF/2022/d1.pdf")
+    assert destinos[1].endswith("Corrigido/Guias/2024/05/g1.pdf")
+    assert destinos[2].endswith("Corrigido/Guias/2024/05/g2 (2).pdf")
+    assert destinos[3].endswith("Corrigido/Guias/2024/05/g2.pdf")
+    assert destinos[4].endswith("Corrigido/Guias/2025/07/g3.pdf")
     # o Corrigido espelha TODAS as pastas de 1º nível de B (Guias e DIRF)
     criar = sorted(i["destino"].replace("\\", "/") for i in itens
                    if i["acao"] == "criar_pasta")
     assert len(criar) == 2 and criar[0].endswith("Corrigido/DIRF")
 
-    # executa e reanalisa: nada a copiar/criar na segunda passada
+    # com a caixinha "levar pastas novas" ligada, Alvaras vai junto (modo antigo)
+    resumo_n, itens_n = situacoes.analisar_corrigido(
+        None, str(a), str(b), str(c), levar_pastas_novas=True)
+    assert resumo_n["a_copiar"] == 6
+    assert resumo_n["pastas_novas_de_a_levadas"] == 1
+    assert "Alvaras" in resumo_n["exemplos_de_pastas_novas_de_a"]
+    assert "pastas_de_a_fora_do_b" not in resumo_n
+    a1 = next(i for i in itens_n if i["destino"].replace("\\", "/")
+              .endswith("Alvaras/2024/05/a1.pdf"))
+    assert "pasta nova de A" in a1["detalhe"]
+
+    # executa (modo padrão) e reanalisa: nada a copiar/criar na segunda passada
     for i in itens:
         if i["acao"] == "copiar":
             situacoes.copiar_item(None, i["origem"], i["destino"])
@@ -150,10 +160,10 @@ def test_corrigido_a_completa_b(tmp_path):
             situacoes.criar_pasta_destino(None, i["destino"])
     resumo2, itens2 = situacoes.analisar_corrigido(None, str(a), str(b), str(c))
     assert resumo2["a_copiar"] == 0
-    assert resumo2["ja_no_corrigido"] == 6
+    assert resumo2["ja_no_corrigido"] == 5
     assert resumo2["pastas_da_estrutura_a_criar"] == 0
     import os as _os
-    assert sorted(_os.listdir(c)) == ["Alvaras", "DIRF", "Guias"]
+    assert sorted(_os.listdir(c)) == ["DIRF", "Guias"]
 
 
 def test_corrigido_por_empresa(tmp_path):
@@ -161,6 +171,8 @@ def test_corrigido_por_empresa(tmp_path):
     # EMPRESA 1 existe nas duas: base de B + faltante de A
     _criar(b, "EMPRESA 1/Guias/2024/05/g1.pdf", b"base")
     _criar(a, "EMPRESA 1/Guias/2024/05/g2.pdf", b"faltava")
+    # EMPRESA 1 também tem uma pasta que só existe no A dela: fica de fora
+    _criar(a, "EMPRESA 1/Extra/2024/x.pdf", b"fora da regua")
     # EMPRESA 2 só em A: entra inteira (nova)
     _criar(a, "EMPRESA 2/DIRF/2023/d1.pdf", b"nova")
     # EMPRESA 3 só em B: entra pela base
@@ -179,6 +191,11 @@ def test_corrigido_por_empresa(tmp_path):
     assert destinos[2].endswith("Corr/EMPRESA 2/DIRF/2023/d1.pdf")
     assert destinos[3].endswith("Corr/EMPRESA 3/RH/2022/r1.pdf")
     assert "EMPRESA 2" in resumo.get("empresas_com_pastas_novas_de_a", "")
+    # a pasta Extra da EMPRESA 1 ficou de fora, com aviso no resumo
+    assert resumo["pastas_de_a_fora_do_b"] == 1
+    assert resumo["arquivos_de_a_fora_do_b"] == 1
+    assert "EMPRESA 1" in resumo["empresas_com_pastas_fora_do_b"]
+    assert not any("Extra" in d for d in destinos)
 
 
 def test_copiar_item_local_nao_sobrescreve(tmp_path):

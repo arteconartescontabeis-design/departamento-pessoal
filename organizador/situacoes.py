@@ -353,10 +353,12 @@ def analisar_comparacao(graph, pasta_a, pasta_b, direcao="ambas", conferir_conte
 
 def analisar_corrigido_por_empresa(graph, pasta_fonte, pasta_referencia,
                                    pasta_corrigido, conferir_conteudo=True,
-                                   cancelado=None, progresso=None, emitir=None):
+                                   cancelado=None, progresso=None, emitir=None,
+                                   levar_pastas_novas=False):
     """A pasta-mãe contém uma subpasta por EMPRESA: roda o Corrigido empresa
     por empresa (Corrigido\\EMPRESA\\...). Empresa só em A entra inteira
-    (nova); empresa só em B entra pela base."""
+    (nova); empresa só em B entra pela base. Dentro de cada empresa, pastas
+    que só A possui ficam de fora, salvo levar_pastas_novas=True."""
     def _tops(pasta):
         tipo, caminho = classificar(pasta)
         if tipo != "local":
@@ -373,6 +375,7 @@ def analisar_corrigido_por_empresa(graph, pasta_fonte, pasta_referencia,
     todos = []
     bytes_total = 0
     novas_exemplos = []
+    fora_exemplos = []
     for n, nome in enumerate(empresas, start=1):
         if cancelado:
             cancelado()
@@ -386,13 +389,16 @@ def analisar_corrigido_por_empresa(graph, pasta_fonte, pasta_referencia,
         r, itens = analisar_corrigido(
             graph, _subpasta(pasta_fonte, nome), _subpasta(pasta_referencia, nome),
             _subpasta(pasta_corrigido, nome), conferir_conteudo,
-            cancelado=cancelado, progresso=progresso_emp, tolerar_faltas=True)
+            cancelado=cancelado, progresso=progresso_emp, tolerar_faltas=True,
+            levar_pastas_novas=levar_pastas_novas)
         for chave, valor in r.items():
             if isinstance(valor, int):
                 totais[chave] = totais.get(chave, 0) + valor
         bytes_total += sum(i["tamanho"] or 0 for i in itens if i["acao"] == "copiar")
         if r.get("pastas_novas_de_a_levadas"):
             novas_exemplos.append(nome)
+        if r.get("pastas_de_a_fora_do_b"):
+            fora_exemplos.append(nome)
         if emitir:
             emitir(itens)
         else:
@@ -406,16 +412,22 @@ def analisar_corrigido_por_empresa(graph, pasta_fonte, pasta_referencia,
     if novas_exemplos:
         resumo["empresas_com_pastas_novas_de_a"] = \
             " · ".join(novas_exemplos[:25])
+    if fora_exemplos:
+        resumo["empresas_com_pastas_fora_do_b"] = \
+            " · ".join(fora_exemplos[:25])
     return resumo, todos
 
 
 def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
                        conferir_conteudo=True, cancelado=None, progresso=None,
-                       tolerar_faltas=False):
+                       tolerar_faltas=False, levar_pastas_novas=False):
     """Corrigido = cópia COMPLETA de B (referência) + arquivos de A (fonte)
-    que faltam em B — inclusive pastas novas que só A possui. Mesmo nome com
-    conteúdo diferente entra como ' (2)' (os dois ficam salvos); a estrutura
-    de 1º nível de B é espelhada mesmo vazia. Fonte e referência intocadas."""
+    que faltam em B, SOMENTE dentro das pastas de 1º nível que B possui.
+    Pastas que só A tem ficam de fora (contadas no resumo), salvo
+    levar_pastas_novas=True — exceção: B vazio/inexistente (empresa nova no
+    modo por empresa) leva A inteira. Mesmo nome com conteúdo diferente entra
+    como ' (2)' (os dois ficam salvos); a estrutura de 1º nível de B é
+    espelhada mesmo vazia. Fonte e referência intocadas."""
     _info(progresso, fase="varrendo a referência (B)")
     va, _ = varrer_qualquer(graph, pasta_referencia, vazio_se_faltar=tolerar_faltas,
                             cancelado=cancelado, progresso=progresso)
@@ -441,6 +453,9 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
     if not topos_b_nomes:
         topos_b_nomes = sorted({rel.split("/", 1)[0] for rel in va if "/" in rel})
     topos_b = {n.casefold() for n in topos_b_nomes}
+    # B sem nada (nem arquivo, nem pasta) = empresa nova no modo por empresa:
+    # A entra inteira, senão a empresa sumiria do Corrigido
+    b_vazio = not va and not topos_b
     va_cf = {rel.casefold(): info for rel, info in va.items()}
     vc_cf = {rel.casefold(): info for rel, info in vc.items()}
 
@@ -448,6 +463,8 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
     iguais = ja_no_corrigido = divergentes = 0
     da_referencia = 0
     pastas_novas = set()
+    pastas_fora = set()
+    arquivos_fora = 0
     ocupadas = set()
     inicio = time.time()
 
@@ -480,6 +497,11 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
         topo = rel.split("/", 1)[0] if "/" in rel else None
         pasta_nova = bool(topo and topo.casefold() not in topos_b)
         if pasta_nova:
+            if not (levar_pastas_novas or b_vazio):
+                # a régua é o B: pasta que só A possui fica de fora
+                pastas_fora.add(topo)
+                arquivos_fora += 1
+                continue
             pastas_novas.add(topo)
         existente = va_cf.get(rel.casefold())
         sufixo_nota = ""
@@ -557,6 +579,11 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
     }
     if pastas_novas:
         resumo["exemplos_de_pastas_novas_de_a"] = " · ".join(sorted(pastas_novas)[:25])
+    if pastas_fora:
+        resumo["pastas_de_a_fora_do_b"] = len(pastas_fora)
+        resumo["arquivos_de_a_fora_do_b"] = arquivos_fora
+        resumo["exemplos_de_pastas_de_a_fora_do_b"] = \
+            " · ".join(sorted(pastas_fora)[:25])
     return resumo, itens
 
 

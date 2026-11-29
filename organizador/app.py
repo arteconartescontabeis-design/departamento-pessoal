@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.17.0"
+VERSAO = "0.18.0"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -125,13 +125,15 @@ def _analise(rid, situacao, params, evento, auto_executar=False):
                         params["pasta_corrigido"].strip(),
                         bool(params.get("conferir_conteudo", True)),
                         cancelado=checar, progresso=informar,
-                        emitir=lambda parciais: db.adicionar_itens(rid, parciais))
+                        emitir=lambda parciais: db.adicionar_itens(rid, parciais),
+                        levar_pastas_novas=bool(params.get("levar_pastas_novas")))
                 else:
                     resumo, itens = situacoes.analisar_corrigido(
                         nuvem, params["pasta_a"], params["pasta_b"],
                         params["pasta_corrigido"].strip(),
                         bool(params.get("conferir_conteudo", True)),
-                        cancelado=checar, progresso=informar)
+                        cancelado=checar, progresso=informar,
+                        levar_pastas_novas=bool(params.get("levar_pastas_novas")))
             else:
                 resumo, itens = situacoes.analisar_comparacao(
                     nuvem, params["pasta_a"], params["pasta_b"],
