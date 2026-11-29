@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.13.0"
+VERSAO = "0.13.1"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -118,6 +118,7 @@ def _analise(rid, situacao, params, evento, auto_executar=False):
                     cancelado=checar, progresso=informar)
         elif situacao == "comparacao":
             if (params.get("pasta_corrigido") or "").strip():
+                # A é a fonte dos arquivos; B é a referência (dita as pastas)
                 resumo, itens = situacoes.analisar_corrigido(
                     nuvem, params["pasta_a"], params["pasta_b"],
                     params["pasta_corrigido"].strip(),

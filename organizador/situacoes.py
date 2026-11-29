@@ -351,15 +351,16 @@ def analisar_comparacao(graph, pasta_a, pasta_b, direcao="ambas", conferir_conte
     return resumo, itens
 
 
-def analisar_corrigido(graph, pasta_a, pasta_b, pasta_corrigido,
+def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
                        conferir_conteudo=True, cancelado=None, progresso=None):
-    """B completa A numa pasta separada (Corrigido): copia só o que falta,
-    respeitando as pastas que EXISTEM em A (nada de pasta nova); mesmo nome
-    com conteúdo diferente entra como ' (2)' — os dois ficam salvos."""
-    _info(progresso, fase="varrendo a pasta A (referência)")
-    va, _ = varrer_qualquer(graph, pasta_a, cancelado=cancelado, progresso=progresso)
-    _info(progresso, fase="varrendo a pasta B (fonte)")
-    vb, _ = varrer_qualquer(graph, pasta_b, cancelado=cancelado, progresso=progresso)
+    """A (fonte) completa B (referência) numa pasta separada (Corrigido):
+    copia só o que falta em B, respeitando as pastas que EXISTEM em B (nada
+    de pasta nova); mesmo nome com conteúdo diferente entra como ' (2)' —
+    os dois ficam salvos. Fonte e referência não são tocadas."""
+    _info(progresso, fase="varrendo a referência (B)")
+    va, _ = varrer_qualquer(graph, pasta_referencia, cancelado=cancelado, progresso=progresso)
+    _info(progresso, fase="varrendo a fonte (A)")
+    vb, _ = varrer_qualquer(graph, pasta_fonte, cancelado=cancelado, progresso=progresso)
     _info(progresso, fase="varrendo a pasta Corrigido")
     vc, _ = varrer_qualquer(graph, pasta_corrigido, vazio_se_faltar=True,
                             cancelado=cancelado, progresso=progresso)
@@ -385,9 +386,9 @@ def analisar_corrigido(graph, pasta_a, pasta_b, pasta_corrigido,
                   inicio_fase=inicio)
         pasta_do_arquivo = posixpath.dirname(rel).casefold()
         if pasta_do_arquivo not in pastas_de_a:
-            itens.append({"acao": "manual", "origem": _spec(pasta_b, rel),
+            itens.append({"acao": "manual", "origem": _spec(pasta_fonte, rel),
                           "tamanho": info["tamanho"],
-                          "detalhe": "a pasta deste arquivo não existe na referência (A) — revisar"})
+                          "detalhe": "a pasta deste arquivo não existe na referência (B) — revisar"})
             continue
         existente = va_cf.get(rel.casefold())
         sufixo_nota = ""
@@ -396,13 +397,14 @@ def analisar_corrigido(graph, pasta_a, pasta_b, pasta_corrigido,
             mesmo_tamanho = existente["tamanho"] == info["tamanho"]
             mesmo_conteudo = mesmo_tamanho
             if mesmo_tamanho and conferir_conteudo:
-                mesmo_conteudo = _conteudo_igual(_spec(pasta_a, rel), _spec(pasta_b, rel))
+                mesmo_conteudo = _conteudo_igual(_spec(pasta_referencia, rel),
+                                                 _spec(pasta_fonte, rel))
             if mesmo_conteudo:
                 iguais += 1
                 continue
             rel_destino = _com_sufixo(rel, 2)
             divergentes += 1
-            sufixo_nota = (" — existe em A com conteúdo diferente: os dois ficam salvos"
+            sufixo_nota = (" — existe na referência (B) com conteúdo diferente: os dois ficam salvos"
                            f' (este como "{posixpath.basename(rel_destino)}")')
         # vaga no Corrigido (reexecução conta o que já está lá)
         vez = 2 if rel_destino != rel else 1
@@ -419,20 +421,20 @@ def analisar_corrigido(graph, pasta_a, pasta_b, pasta_corrigido,
             ja_no_corrigido += 1
             continue
         ocupadas.add(rel_destino.casefold())
-        itens.append({"acao": "copiar", "origem": _spec(pasta_b, rel),
+        itens.append({"acao": "copiar", "origem": _spec(pasta_fonte, rel),
                       "destino": _spec(pasta_corrigido, rel_destino),
                       "tamanho": info["tamanho"],
-                      "detalhe": "faltava em A" + sufixo_nota})
+                      "detalhe": "faltava na referência (B)" + sufixo_nota})
 
     resumo = {
-        "pasta_a_referencia": pasta_a, "pasta_b_fonte": pasta_b,
+        "pasta_fonte_a": pasta_fonte, "pasta_referencia_b": pasta_referencia,
         "pasta_corrigido": pasta_corrigido,
-        "arquivos_em_a": len(va), "arquivos_em_b": len(vb),
-        "iguais_ja_em_a": iguais,
+        "arquivos_na_fonte_a": len(vb), "arquivos_na_referencia_b": len(va),
+        "iguais_ja_na_referencia": iguais,
         "a_copiar": sum(1 for i in itens if i["acao"] == "copiar"),
         "ja_no_corrigido": ja_no_corrigido,
         "salvos_em_dobro_por_divergencia": divergentes,
-        "pasta_inexistente_em_a": sum(1 for i in itens if i["acao"] == "manual"),
+        "pasta_inexistente_na_referencia": sum(1 for i in itens if i["acao"] == "manual"),
         "volume_a_copiar": _volume(sum(i["tamanho"] or 0 for i in itens
                                        if i["acao"] == "copiar")),
     }

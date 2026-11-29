@@ -104,20 +104,21 @@ def test_comparacao_direcao_unica(tmp_path):
     assert any(i["acao"] == "informativo" for i in itens)
 
 
-def test_corrigido_b_completa_a(tmp_path):
+def test_corrigido_a_completa_b(tmp_path):
+    # A = fonte dos arquivos; B = referência (dita as pastas)
     a, b, c = tmp_path / "A", tmp_path / "B", tmp_path / "Corrigido"
-    _criar(a, "EMPRESA X/Guias/2024/05/g1.pdf", b"igual")
-    _criar(a, "EMPRESA X/Guias/2024/05/g2.pdf", b"versao A")
     _criar(b, "EMPRESA X/Guias/2024/05/g1.pdf", b"igual")
-    _criar(b, "EMPRESA X/Guias/2024/05/g2.pdf", b"versao B!!")   # diverge
-    _criar(b, "EMPRESA X/Guias/2024/05/g3.pdf", b"faltava")      # falta em A
-    _criar(b, "EMPRESA X/Alvaras/2024/05/a1.pdf", b"pasta nova") # pasta não existe em A
+    _criar(b, "EMPRESA X/Guias/2024/05/g2.pdf", b"versao B")
+    _criar(a, "EMPRESA X/Guias/2024/05/g1.pdf", b"igual")
+    _criar(a, "EMPRESA X/Guias/2024/05/g2.pdf", b"versao A!!")   # diverge
+    _criar(a, "EMPRESA X/Guias/2024/05/g3.pdf", b"faltava")      # falta em B
+    _criar(a, "EMPRESA X/Alvaras/2024/05/a1.pdf", b"pasta nova") # pasta não existe em B
 
     resumo, itens = situacoes.analisar_corrigido(None, str(a), str(b), str(c))
-    assert resumo["iguais_ja_em_a"] == 1
+    assert resumo["iguais_ja_na_referencia"] == 1
     assert resumo["a_copiar"] == 2
     assert resumo["salvos_em_dobro_por_divergencia"] == 1
-    assert resumo["pasta_inexistente_em_a"] == 1
+    assert resumo["pasta_inexistente_na_referencia"] == 1
     destinos = sorted(i["destino"].replace("\\", "/") for i in itens if i["acao"] == "copiar")
     assert destinos[0].endswith("Corrigido/EMPRESA X/Guias/2024/05/g2 (2).pdf")
     assert destinos[1].endswith("Corrigido/EMPRESA X/Guias/2024/05/g3.pdf")
