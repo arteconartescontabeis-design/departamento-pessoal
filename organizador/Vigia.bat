@@ -6,6 +6,7 @@ cd /d "%~dp0"
 :loop
 taskkill /f /im python.exe >nul 2>&1
 timeout /t 2 /nobreak >nul
+echo [vigia] pasta: %~dp0
 echo [vigia] iniciando o Organizador...
 python app.py
 echo.

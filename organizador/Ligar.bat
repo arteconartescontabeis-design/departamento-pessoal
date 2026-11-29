@@ -6,7 +6,12 @@ rem encerra qualquer execucao antiga: e ela que faz o painel mostrar versao velh
 taskkill /f /im python.exe >nul 2>&1
 timeout /t 1 /nobreak >nul
 
-start "Organizador de Documentos" cmd /k python app.py
+rem com o Vigia na pasta, o Ligar ja abre protegido: caiu, religa sozinho
+if exist Vigia.bat (
+    start "Organizador de Documentos (vigia)" Vigia.bat
+) else (
+    start "Organizador de Documentos" cmd /k python app.py
+)
 
 echo Aguardando o aplicativo subir (ate 60s)...
 set /a tentativas=0
