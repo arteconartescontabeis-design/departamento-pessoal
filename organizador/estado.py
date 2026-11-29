@@ -208,7 +208,8 @@ class Estado:
             rel = c.execute("select * from relatorios where id=?", (rid,)).fetchone()
             if not rel:
                 return None
-            sql = "select * from itens where relatorio_id=? order by acao, origem"
+            sql = ("select * from itens where relatorio_id=? order by "
+                   "case status when 'erro' then 0 else 1 end, acao, origem")
             parametros = [rid]
             if limite_itens:
                 sql += " limit ?"
