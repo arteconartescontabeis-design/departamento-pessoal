@@ -807,8 +807,9 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
 
     # filtro por lista de empresas: só entram pastas cujos caminhos carregam
     # um CNPJ/CPF da lista (as subpastas das notas trazem o documento no nome)
-    pastas_correspondidas = pastas_ignoradas = ignorados_filtro = 0
+    pastas_correspondidas = pastas_ignoradas = ignorados_filtro = sem_empresa = 0
     exemplos_ignoradas = []
+    topos_periodo = set()
     if filtro_docs or (filtro_nomes and filtro_escopo == "primeiro_nivel"):
         raizes8 = {d[:8] for d in (filtro_docs or ()) if len(d) == 14}
         docs11 = {d for d in (filtro_docs or ()) if len(d) == 11}
@@ -822,16 +823,23 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
         else:
             _info(progresso, fase="separando as empresas da lista")
             todos_nomes = {rel.split("/", 1)[0] for rel in arquivos}
-            topos_ok = {t for t in todos_nomes
+            # pasta de primeiro nível que é período (2021, 05-2023...) não é
+            # empresa: não entra pelo filtro — fica para decisão humana
+            topos_periodo = {t for t in todos_nomes
+                             if ano_mes_do_texto(t) != (None, None)}
+            topos_ok = {t for t in todos_nomes - topos_periodo
                         if filtro_nomes and _nome_bate(t, filtro_nomes)}
             for rel in arquivos:
                 topo = rel.split("/", 1)[0]
-                if topo not in topos_ok and _bate_documentos(rel, raizes8, docs11):
+                if (topo not in topos_ok and topo not in topos_periodo
+                        and _bate_documentos(rel, raizes8, docs11)):
                     topos_ok.add(topo)
-            todos_topos = {rel.split("/", 1)[0] for rel in arquivos}
+            todos_topos = todos_nomes - topos_periodo
             pastas_correspondidas = len(topos_ok)
             pastas_ignoradas = len(todos_topos - topos_ok)
             exemplos_ignoradas = sorted(todos_topos - topos_ok)[:25]
+            sem_empresa = sum(1 for rel in arquivos
+                              if rel.split("/", 1)[0] in topos_periodo)
             antes = len(arquivos)
             arquivos = {rel: info for rel, info in arquivos.items()
                         if rel.split("/", 1)[0] in topos_ok}
@@ -987,4 +995,7 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
         resumo["arquivos_ignorados_pelo_filtro"] = ignorados_filtro
         if exemplos_ignoradas:
             resumo["exemplos_de_pastas_ignoradas"] = " · ".join(exemplos_ignoradas)
+        if sem_empresa:
+            resumo["arquivos_sem_pasta_de_empresa"] = sem_empresa
+            resumo["pastas_de_periodo_na_raiz"] = " · ".join(sorted(topos_periodo)[:15])
     return resumo, itens
