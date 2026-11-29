@@ -159,6 +159,14 @@ class Estado:
                 "update relatorios set status='descartado' where id=? and status='pendente'", (rid,))
             return cur.rowcount == 1
 
+    def atualizar_itens_lote(self, linhas):
+        """[(item_id, status, erro)] numa transação só — a execução registra
+        em lotes para não pagar um commit por arquivo."""
+        with self._con() as c:
+            c.executemany(
+                "update itens set status=?, erro=? where id=?",
+                [(s, e and str(e)[:2000], i) for i, s, e in linhas])
+
     def atualizar_item(self, item_id, status, erro=None):
         with self._con() as c:
             c.execute("update itens set status=?, erro=? where id=?",

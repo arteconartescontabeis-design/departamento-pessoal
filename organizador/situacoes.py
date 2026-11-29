@@ -441,6 +441,9 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
     return resumo, itens
 
 
+_pastas_ja_criadas = set()
+
+
 def copiar_item(graph, origem, destino):
     """Copia sem nunca sobrescrever, em qualquer combinação local/nuvem."""
     to, co = classificar(origem)
@@ -450,8 +453,9 @@ def copiar_item(graph, origem, destino):
         if os.path.exists(cd_fs):
             raise RuntimeError(f"já existe no destino (nada foi sobrescrito): {cd}")
         pasta = os.path.dirname(cd_fs)
-        if pasta:
+        if pasta and pasta not in _pastas_ja_criadas:
             os.makedirs(pasta, exist_ok=True)
+            _pastas_ja_criadas.add(pasta)
         shutil.copy2(caminhos.longo(co), cd_fs)
     elif to == "local" and td == "nuvem":
         graph.enviar(co, cd)

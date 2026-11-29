@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.14.2"
+VERSAO = "0.14.3"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -231,6 +231,17 @@ def _execucao(rid, evento):
     inicio = time.time()
     trava = threading.Lock()
     contagem = {"feitos": 0, "erros": 0}
+    pendentes_db = []
+
+    def anotar(item_id, status, erro=None):
+        lote = None
+        with trava:
+            pendentes_db.append((item_id, status, erro))
+            if len(pendentes_db) >= 50:
+                lote = pendentes_db[:]
+                pendentes_db.clear()
+        if lote:
+            db.atualizar_itens_lote(lote)
 
     def um_item(item):
         if evento.is_set():
@@ -240,11 +251,11 @@ def _execucao(rid, evento):
                 situacoes.executar_envio_item(nuvem, item)
             else:
                 situacoes.copiar_item(nuvem, item["origem"], item["destino"])
-            db.atualizar_item(item["id"], "ok")
+            anotar(item["id"], "ok")
         except Exception as e:
             with trava:
                 contagem["erros"] += 1
-            db.atualizar_item(item["id"], "erro", e)
+            anotar(item["id"], "erro", e)
         finally:
             with trava:
                 contagem["feitos"] += 1
@@ -255,6 +266,8 @@ def _execucao(rid, evento):
 
     with ThreadPoolExecutor(max_workers=paralelo) as executor:
         list(executor.map(um_item, plano))
+    if pendentes_db:
+        db.atualizar_itens_lote(pendentes_db)
 
     if evento.is_set():
         db.cancelar_registro(rid)
