@@ -90,7 +90,10 @@
         <div class="mini">Preenchida, muda o modo: copia para cá os arquivos <b>da pasta A que faltam na
         pasta B</b>, respeitando as pastas de <b>primeiro nível</b> que existem em B (DIRF, Guias...);
         os níveis internos (ano/mês) são criados livremente. Mesmo nome com conteúdo diferente entra
-        como "(2)" — os dois ficam salvos. A e B não são tocadas.</div></div>
+        como "(2)" — os dois ficam salvos. A e B não são tocadas.</div>
+        <label style="font-weight:400"><input type="checkbox" id="comp-por-empresa">
+          <b>Processar por empresa</b>: A e B são pastas-mãe (uma subpasta por empresa) —
+          o Corrigido sai como <code>Corrigido\EMPRESA\...</code>, empresa por empresa</label></div>
     </div>
     <div class="linha">
       <div><label>O que copiar depois da aprovação (modo normal, sem Corrigido)</label>
@@ -224,6 +227,7 @@ function parametros(situacao){
     pasta_a: document.getElementById("comp-a").value.trim(),
     pasta_b: document.getElementById("comp-b").value.trim(),
     pasta_corrigido: document.getElementById("comp-corrigido").value.trim(),
+    por_empresa: document.getElementById("comp-por-empresa").checked,
     direcao: document.getElementById("comp-direcao").value,
     conferir_conteudo: document.getElementById("comp-conteudo").checked};
   return {

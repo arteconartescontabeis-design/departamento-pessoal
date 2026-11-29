@@ -156,6 +156,31 @@ def test_corrigido_a_completa_b(tmp_path):
     assert sorted(_os.listdir(c)) == ["Alvaras", "DIRF", "Guias"]
 
 
+def test_corrigido_por_empresa(tmp_path):
+    a, b, c = tmp_path / "Declaracoes A", tmp_path / "Declaracoes B", tmp_path / "Corr"
+    # EMPRESA 1 existe nas duas: base de B + faltante de A
+    _criar(b, "EMPRESA 1/Guias/2024/05/g1.pdf", b"base")
+    _criar(a, "EMPRESA 1/Guias/2024/05/g2.pdf", b"faltava")
+    # EMPRESA 2 só em A: entra inteira (nova)
+    _criar(a, "EMPRESA 2/DIRF/2023/d1.pdf", b"nova")
+    # EMPRESA 3 só em B: entra pela base
+    _criar(b, "EMPRESA 3/RH/2022/r1.pdf", b"so base")
+
+    emitidos = []
+    resumo, rest = situacoes.analisar_corrigido_por_empresa(
+        None, str(a), str(b), str(c), emitir=emitidos.extend)
+    assert rest == []
+    assert resumo["empresas_processadas"] == 3
+    assert resumo["a_copiar"] == 4
+    destinos = sorted(i["destino"].replace("\\", "/") for i in emitidos
+                      if i["acao"] == "copiar")
+    assert destinos[0].endswith("Corr/EMPRESA 1/Guias/2024/05/g1.pdf")
+    assert destinos[1].endswith("Corr/EMPRESA 1/Guias/2024/05/g2.pdf")
+    assert destinos[2].endswith("Corr/EMPRESA 2/DIRF/2023/d1.pdf")
+    assert destinos[3].endswith("Corr/EMPRESA 3/RH/2022/r1.pdf")
+    assert "EMPRESA 2" in resumo.get("empresas_com_pastas_novas_de_a", "")
+
+
 def test_copiar_item_local_nao_sobrescreve(tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
     _criar(a, "novo.txt", b"abc")

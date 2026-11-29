@@ -351,16 +351,77 @@ def analisar_comparacao(graph, pasta_a, pasta_b, direcao="ambas", conferir_conte
     return resumo, itens
 
 
+def analisar_corrigido_por_empresa(graph, pasta_fonte, pasta_referencia,
+                                   pasta_corrigido, conferir_conteudo=True,
+                                   cancelado=None, progresso=None, emitir=None):
+    """A pasta-mãe contém uma subpasta por EMPRESA: roda o Corrigido empresa
+    por empresa (Corrigido\\EMPRESA\\...). Empresa só em A entra inteira
+    (nova); empresa só em B entra pela base."""
+    def _tops(pasta):
+        tipo, caminho = classificar(pasta)
+        if tipo != "local":
+            raise ValueError("o modo por empresa exige pastas locais")
+        try:
+            with os.scandir(caminhos.longo(caminho)) as listagem:
+                return {e.name for e in listagem if e.is_dir(follow_symlinks=False)}
+        except OSError:
+            return set()
+
+    empresas = sorted(_tops(pasta_fonte) | _tops(pasta_referencia),
+                      key=str.casefold)
+    totais = {}
+    todos = []
+    bytes_total = 0
+    novas_exemplos = []
+    for n, nome in enumerate(empresas, start=1):
+        if cancelado:
+            cancelado()
+
+        def progresso_emp(dados, _n=n, _nome=nome):
+            dados = dict(dados)
+            dados["fase"] = (f"empresa {_n} de {len(empresas)} ({_nome}) — "
+                             + str(dados.get("fase", "")))
+            _info(progresso, **dados)
+
+        r, itens = analisar_corrigido(
+            graph, _subpasta(pasta_fonte, nome), _subpasta(pasta_referencia, nome),
+            _subpasta(pasta_corrigido, nome), conferir_conteudo,
+            cancelado=cancelado, progresso=progresso_emp, tolerar_faltas=True)
+        for chave, valor in r.items():
+            if isinstance(valor, int):
+                totais[chave] = totais.get(chave, 0) + valor
+        bytes_total += sum(i["tamanho"] or 0 for i in itens if i["acao"] == "copiar")
+        if r.get("pastas_novas_de_a_levadas"):
+            novas_exemplos.append(nome)
+        if emitir:
+            emitir(itens)
+        else:
+            todos += itens
+    resumo = {"empresas_processadas": len(empresas),
+              "pasta_fonte_a": pasta_fonte,
+              "pasta_referencia_b": pasta_referencia,
+              "pasta_corrigido": pasta_corrigido}
+    resumo.update(totais)
+    resumo["volume_a_copiar"] = _volume(bytes_total)
+    if novas_exemplos:
+        resumo["empresas_com_pastas_novas_de_a"] = \
+            " · ".join(novas_exemplos[:25])
+    return resumo, todos
+
+
 def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
-                       conferir_conteudo=True, cancelado=None, progresso=None):
+                       conferir_conteudo=True, cancelado=None, progresso=None,
+                       tolerar_faltas=False):
     """Corrigido = cópia COMPLETA de B (referência) + arquivos de A (fonte)
     que faltam em B — inclusive pastas novas que só A possui. Mesmo nome com
     conteúdo diferente entra como ' (2)' (os dois ficam salvos); a estrutura
     de 1º nível de B é espelhada mesmo vazia. Fonte e referência intocadas."""
     _info(progresso, fase="varrendo a referência (B)")
-    va, _ = varrer_qualquer(graph, pasta_referencia, cancelado=cancelado, progresso=progresso)
+    va, _ = varrer_qualquer(graph, pasta_referencia, vazio_se_faltar=tolerar_faltas,
+                            cancelado=cancelado, progresso=progresso)
     _info(progresso, fase="varrendo a fonte (A)")
-    vb, _ = varrer_qualquer(graph, pasta_fonte, cancelado=cancelado, progresso=progresso)
+    vb, _ = varrer_qualquer(graph, pasta_fonte, vazio_se_faltar=tolerar_faltas,
+                            cancelado=cancelado, progresso=progresso)
     _info(progresso, fase="varrendo a pasta Corrigido")
     vc, _ = varrer_qualquer(graph, pasta_corrigido, vazio_se_faltar=True,
                             cancelado=cancelado, progresso=progresso)
