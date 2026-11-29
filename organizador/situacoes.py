@@ -452,11 +452,20 @@ def copiar_item(graph, origem, destino):
         cd_fs = caminhos.longo(cd)
         if os.path.exists(cd_fs):
             raise RuntimeError(f"já existe no destino (nada foi sobrescrito): {cd}")
-        pasta = os.path.dirname(cd_fs)
-        if pasta and pasta not in _pastas_ja_criadas:
-            os.makedirs(pasta, exist_ok=True)
-            _pastas_ja_criadas.add(pasta)
-        shutil.copy2(caminhos.longo(co), cd_fs)
+        # piscada da unidade de rede (WinError 3/53/59/64...): espera e re-tenta
+        for tentativa in (1, 2, 3):
+            try:
+                pasta = os.path.dirname(cd_fs)
+                if pasta and pasta not in _pastas_ja_criadas:
+                    os.makedirs(pasta, exist_ok=True)
+                    _pastas_ja_criadas.add(pasta)
+                shutil.copy2(caminhos.longo(co), cd_fs)
+                break
+            except OSError:
+                _pastas_ja_criadas.discard(os.path.dirname(cd_fs))
+                if tentativa == 3:
+                    raise
+                time.sleep(5 * tentativa)
     elif to == "local" and td == "nuvem":
         graph.enviar(co, cd)
     elif to == "nuvem" and td == "local":
