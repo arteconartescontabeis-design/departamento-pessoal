@@ -710,6 +710,32 @@ def _bate_documentos(rel, raizes8, docs11):
     return False
 
 
+def _pastas_fora_da_lista_no_destino(destino, filtro_docs, filtro_nomes,
+                                     casar_por_cnpj=True):
+    """Checklist de limpeza: pastas na raiz do DESTINO que não casam com a
+    lista — sobras de rodadas antigas, para o usuário apagar no Explorer."""
+    if not (filtro_docs or filtro_nomes):
+        return []
+    tipo, caminho = classificar(destino)
+    if tipo != "local":
+        return []
+    try:
+        with os.scandir(caminhos.longo(caminho)) as listagem:
+            topos = [e.name for e in listagem if e.is_dir(follow_symlinks=False)]
+    except OSError:
+        return []
+    estranhas = []
+    for nome in topos:
+        if filtro_nomes and _nome_bate(nome, filtro_nomes):
+            continue
+        if (casar_por_cnpj and filtro_docs
+                and _bate_documentos(nome, {d[:8] for d in filtro_docs if len(d) == 14},
+                                     {d for d in filtro_docs if len(d) == 11})):
+            continue
+        estranhas.append(nome)
+    return sorted(estranhas)
+
+
 def _subpasta(pasta, nome):
     tipo, caminho = classificar(pasta)
     if tipo == "nuvem":
@@ -748,6 +774,11 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
             filtro_docs=filtro_docs if casar_por_cnpj else None,
             filtro_nomes=filtro_nomes,
             filtro_escopo="primeiro_nivel")
+        estranhas = _pastas_fora_da_lista_no_destino(
+            destino, filtro_docs, filtro_nomes, casar_por_cnpj)
+        if estranhas:
+            resumo["pastas_no_destino_fora_da_lista"] = \
+                f"{len(estranhas)} → " + " · ".join(estranhas[:25])
         if emitir:
             emitir(itens)
             itens = []
@@ -758,6 +789,8 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
     bytes_a_copiar = 0
     ignoradas_nomes = []
     somas_erradas = []
+    estranhas_no_destino = _pastas_fora_da_lista_no_destino(
+        destino, filtro_docs, filtro_nomes, casar_por_cnpj)
     for n, nome in enumerate(sorted(subpastas), start=1):
         if cancelado:
             cancelado()
@@ -817,6 +850,9 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
     resumo.update(totais)
     resumo["conferencia_da_soma"] = ("confere ✓" if not somas_erradas
                                      else "ATENÇÃO nas empresas: " + ", ".join(somas_erradas[:10]))
+    if estranhas_no_destino:
+        resumo["pastas_no_destino_fora_da_lista"] = \
+            f"{len(estranhas_no_destino)} → " + " · ".join(estranhas_no_destino[:25])
     if filtro_docs and ignoradas_nomes:
         resumo["exemplos_de_pastas_ignoradas"] = " · ".join(sorted(ignoradas_nomes)[:25])
     return resumo, todos

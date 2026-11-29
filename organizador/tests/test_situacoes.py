@@ -436,6 +436,23 @@ def test_filtro_casa_pelo_nome_da_pasta(tmp_path):
     assert "AZB LOG LOGISTICA" in copiado["destino"]
 
 
+def test_lista_pastas_estranhas_no_destino(tmp_path):
+    lista = tmp_path / "empresas.txt"
+    lista.write_text("21.255.587/0001-50  ALEXANDRE ODORIZZI - ME\n", encoding="utf-8")
+    lida = situacoes.carregar_lista_empresas(lista)
+    origem, destino = tmp_path / "o", tmp_path / "d"
+    _criar(origem, "Alexandre Odorizzi/2024/03/n.xml", b"x")
+    _criar(destino, "Alexandre Odorizzi/2024/03/n.xml", b"x")
+    _criar(destino, "Acacia/2024/03/sobra.xml", b"sobra")   # sobra de rodada antiga
+    _criar(destino, "2026/01/sobra2.xml", b"sobra")
+    resumo, _ = situacoes.analisar_notas(
+        None, str(origem), str(destino), anos=6, hoje=date(2026, 11, 26),
+        filtro_docs=lida["documentos"], filtro_nomes=lida["nomes"],
+        casar_por_cnpj=False)
+    aviso = resumo.get("pastas_no_destino_fora_da_lista", "")
+    assert "Acacia" in aviso and "2026" in aviso
+
+
 def test_nome_compacto_casa_abreviacoes_com_ponto():
     nomes = {situacoes._nome_chave("A.P. OXIGENIO COMERCIAL LTDA 0001-56")}
     assert situacoes._nome_bate("Ap Oxigenio", nomes)
