@@ -153,7 +153,7 @@ def test_corrigido_a_completa_b(tmp_path):
     assert resumo2["ja_no_corrigido"] == 6
     assert resumo2["pastas_da_estrutura_a_criar"] == 0
     import os as _os
-    assert sorted(_os.listdir(c)) == ["DIRF", "Guias"]
+    assert sorted(_os.listdir(c)) == ["Alvaras", "DIRF", "Guias"]
 
 
 def test_copiar_item_local_nao_sobrescreve(tmp_path):
