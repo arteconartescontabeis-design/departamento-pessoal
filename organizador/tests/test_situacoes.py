@@ -436,6 +436,12 @@ def test_filtro_casa_pelo_nome_da_pasta(tmp_path):
     assert "AZB LOG LOGISTICA" in copiado["destino"]
 
 
+def test_nome_compacto_casa_abreviacoes_com_ponto():
+    nomes = {situacoes._nome_chave("A.P. OXIGENIO COMERCIAL LTDA 0001-56")}
+    assert situacoes._nome_bate("Ap Oxigenio", nomes)
+    assert not situacoes._nome_bate("Apolo", nomes)
+
+
 def test_entrada_sem_cnpj_so_casa_pelo_nome(tmp_path):
     """Entrada: a chave carrega o CNPJ do FORNECEDOR — com casar_por_cnpj
     desligado, empresa de fora não entra nem que compre de um cliente."""

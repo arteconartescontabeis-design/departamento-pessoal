@@ -645,10 +645,15 @@ def _nome_bate(nome_pasta, nomes_lista):
     fn = _nome_chave(nome_pasta)
     if len(fn) < 4:
         return False
+    fc = fn.replace(" ", "")
     for r in nomes_lista:
         if (fn == r or r.startswith(fn + " ") or fn.startswith(r + " ")
                 or (len(fn) >= 6 and r.startswith(fn))
                 or (len(r) >= 6 and fn.startswith(r))):
+            return True
+        # forma compacta: "A.P. Oxigenio" ("a p oxigenio") casa com "Ap Oxigenio"
+        rc = r.replace(" ", "")
+        if len(fc) >= 6 and (rc.startswith(fc) or fc.startswith(rc)):
             return True
     return False
 
