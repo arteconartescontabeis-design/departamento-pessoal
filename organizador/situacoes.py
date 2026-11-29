@@ -674,14 +674,29 @@ def carregar_lista_empresas(caminho):
     return {"documentos": docs, "nomes": nomes}
 
 
+def _cnpj_valido(d):
+    """Dígitos verificadores do CNPJ conferem? Mata coincidências numéricas."""
+    if len(d) != 14 or len(set(d)) == 1:
+        return False
+    pesos = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+    s = sum(int(x) * p for x, p in zip(d[:12], pesos))
+    dv1 = 11 - s % 11
+    dv1 = 0 if dv1 > 9 else dv1
+    s = sum(int(x) * p for x, p in zip(d[:13], [6] + pesos))
+    dv2 = 11 - s % 11
+    dv2 = 0 if dv2 > 9 else dv2
+    return d[12] == str(dv1) and d[13] == str(dv2)
+
+
 def _bate_documentos(rel, raizes8, docs11):
-    """O caminho contém algum CNPJ da lista (pela RAIZ, 8 primeiros dígitos —
-    matriz e filiais casam juntas) ou um CPF (11 dígitos)?"""
+    """O caminho contém algum CNPJ da lista (pela RAIZ, com dígitos
+    verificadores válidos — matriz e filiais casam juntas) ou um CPF?"""
     for corrida in re.findall(r"\d{11,}", rel):
         n = len(corrida)
         if raizes8:
             for i in range(n - 13):
-                if corrida[i:i + 8] in raizes8:
+                if (corrida[i:i + 8] in raizes8
+                        and _cnpj_valido(corrida[i:i + 14])):
                     return True
         if docs11:
             for i in range(n - 10):

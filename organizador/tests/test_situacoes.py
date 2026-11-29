@@ -399,16 +399,19 @@ def test_filtro_por_lista_de_empresas(tmp_path):
     destino.mkdir()
     # a lista traz a MATRIZ (0001-50); a nota é de uma FILIAL (0002-31):
     # o casamento é pela raiz do CNPJ, então bate
-    _criar(origem, "AlexandreOdorizzi/2024/03/ALEXANDRE ODORIZZI FILIAL-21255587000231/n1.xml",
+    _criar(origem, "AlexandreOdorizzi/2024/03/ALEXANDRE ODORIZZI FILIAL-21255587000230/n1.xml",
            b"dentro")
     _criar(origem, "OutraEmpresa/2024/03/OUTRA LTDA-99999999000199/n2.xml", b"fora")
+    # raiz da lista aparecendo por coincidência numa chave, mas com dígitos
+    # verificadores inválidos: NÃO pode casar
+    _criar(origem, "Coincidencia/2024/03/42240321255587000299550010000001.xml", b"fora")
     resumo, itens = situacoes.analisar_notas(
         None, str(origem), str(destino), anos=6, hoje=date(2026, 11, 26),
         filtro_docs=docs)
     assert resumo["a_copiar"] == 1
     copiados = [i for i in itens if i["acao"] == "copiar"]
     assert "AlexandreOdorizzi" in copiados[0]["destino"]
-    assert resumo.get("pastas_ignoradas_pelo_filtro") == 1
+    assert resumo.get("pastas_ignoradas_pelo_filtro") == 2
     assert "OutraEmpresa" in resumo.get("exemplos_de_pastas_ignoradas", "")
 
 
