@@ -353,10 +353,10 @@ def analisar_comparacao(graph, pasta_a, pasta_b, direcao="ambas", conferir_conte
 
 def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
                        conferir_conteudo=True, cancelado=None, progresso=None):
-    """A (fonte) completa B (referência) numa pasta separada (Corrigido):
-    copia só o que falta em B, respeitando as pastas que EXISTEM em B (nada
-    de pasta nova); mesmo nome com conteúdo diferente entra como ' (2)' —
-    os dois ficam salvos. Fonte e referência não são tocadas."""
+    """Corrigido = cópia COMPLETA de B (referência) + arquivos de A (fonte)
+    que faltam em B — inclusive pastas novas que só A possui. Mesmo nome com
+    conteúdo diferente entra como ' (2)' (os dois ficam salvos); a estrutura
+    de 1º nível de B é espelhada mesmo vazia. Fonte e referência intocadas."""
     _info(progresso, fase="varrendo a referência (B)")
     va, _ = varrer_qualquer(graph, pasta_referencia, cancelado=cancelado, progresso=progresso)
     _info(progresso, fase="varrendo a fonte (A)")
@@ -386,6 +386,7 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
     itens = []
     iguais = ja_no_corrigido = divergentes = 0
     da_referencia = 0
+    pastas_novas = set()
     ocupadas = set()
     inicio = time.time()
 
@@ -416,11 +417,9 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
             _info(progresso, fase="completando com os faltantes de A", feitos=n,
                   total=len(vb), inicio_fase=inicio)
         topo = rel.split("/", 1)[0] if "/" in rel else None
-        if topo and topo.casefold() not in topos_b:
-            itens.append({"acao": "manual", "origem": _spec(pasta_fonte, rel),
-                          "tamanho": info["tamanho"],
-                          "detalhe": f'a pasta "{topo}" não existe na referência (B) — revisar'})
-            continue
+        pasta_nova = bool(topo and topo.casefold() not in topos_b)
+        if pasta_nova:
+            pastas_novas.add(topo)
         existente = va_cf.get(rel.casefold())
         sufixo_nota = ""
         rel_destino = rel
@@ -452,10 +451,12 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
             ja_no_corrigido += 1
             continue
         ocupadas.add(rel_destino.casefold())
+        base_detalhe = (f'pasta nova de A ("{topo}")' if pasta_nova
+                        else "faltava na referência (B)")
         itens.append({"acao": "copiar", "origem": _spec(pasta_fonte, rel),
                       "destino": _spec(pasta_corrigido, rel_destino),
                       "tamanho": info["tamanho"],
-                      "detalhe": "faltava na referência (B)" + sufixo_nota})
+                      "detalhe": base_detalhe + sufixo_nota})
 
     # o Corrigido espelha TODAS as pastas de 1º nível de B, mesmo as que não
     # receberam arquivo nenhum
@@ -489,10 +490,12 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
         "a_copiar": sum(1 for i in itens if i["acao"] == "copiar"),
         "ja_no_corrigido": ja_no_corrigido,
         "salvos_em_dobro_por_divergencia": divergentes,
-        "pasta_inexistente_na_referencia": sum(1 for i in itens if i["acao"] == "manual"),
+        "pastas_novas_de_a_levadas": len(pastas_novas),
         "volume_a_copiar": _volume(sum(i["tamanho"] or 0 for i in itens
                                        if i["acao"] == "copiar")),
     }
+    if pastas_novas:
+        resumo["exemplos_de_pastas_novas_de_a"] = " · ".join(sorted(pastas_novas)[:25])
     return resumo, itens
 
 

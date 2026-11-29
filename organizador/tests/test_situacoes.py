@@ -116,27 +116,27 @@ def test_corrigido_a_completa_b(tmp_path):
     _criar(a, "Guias/2024/05/g2.pdf", b"versao A!!")      # diverge
     _criar(a, "Guias/2025/07/g3.pdf", b"faltava")         # ano novo dentro de Guias
     _criar(a, "DIRF/2022/d1.pdf", b"categoria vazia ok")  # DIRF existe em B (vazia)
-    _criar(a, "Alvaras/2024/05/a1.pdf", b"categoria nova")  # Alvaras NÃO existe em B
+    _criar(a, "Alvaras/2024/05/a1.pdf", b"categoria nova")  # pasta nova de A: vai junto
 
     resumo, itens = situacoes.analisar_corrigido(None, str(a), str(b), str(c))
     assert resumo["iguais_ja_na_referencia"] == 1
-    # Corrigido = TODA a base de B (g1, g2) + faltantes de A (d1, g2 (2), g3)
+    # Corrigido = TODA a base de B (g1, g2) + faltantes de A (d1, g2 (2), g3, a1)
     assert resumo["base_da_referencia_a_copiar"] == 2
-    assert resumo["faltantes_de_a_a_copiar"] == 3
-    assert resumo["a_copiar"] == 5
+    assert resumo["faltantes_de_a_a_copiar"] == 4
+    assert resumo["a_copiar"] == 6
     assert resumo["salvos_em_dobro_por_divergencia"] == 1
-    assert resumo["pasta_inexistente_na_referencia"] == 1
+    assert resumo["pastas_novas_de_a_levadas"] == 1
+    assert "Alvaras" in resumo["exemplos_de_pastas_novas_de_a"]
     destinos = sorted(i["destino"].replace("\\", "/") for i in itens if i["acao"] == "copiar")
-    assert destinos[0].endswith("Corrigido/DIRF/2022/d1.pdf")
-    assert destinos[1].endswith("Corrigido/Guias/2024/05/g1.pdf")
-    assert destinos[2].endswith("Corrigido/Guias/2024/05/g2 (2).pdf")
-    assert destinos[3].endswith("Corrigido/Guias/2024/05/g2.pdf")
-    assert destinos[4].endswith("Corrigido/Guias/2025/07/g3.pdf")
-    g2_base = next(i for i in itens if i["destino"].replace("\\", "/")
-                   .endswith("Guias/2024/05/g2.pdf"))
-    assert "base da referência" in g2_base["detalhe"]
-    manual = [i for i in itens if i["acao"] == "manual"][0]
-    assert 'a pasta "Alvaras" não existe' in manual["detalhe"]
+    assert destinos[0].endswith("Corrigido/Alvaras/2024/05/a1.pdf")
+    assert destinos[1].endswith("Corrigido/DIRF/2022/d1.pdf")
+    assert destinos[2].endswith("Corrigido/Guias/2024/05/g1.pdf")
+    assert destinos[3].endswith("Corrigido/Guias/2024/05/g2 (2).pdf")
+    assert destinos[4].endswith("Corrigido/Guias/2024/05/g2.pdf")
+    assert destinos[5].endswith("Corrigido/Guias/2025/07/g3.pdf")
+    a1 = next(i for i in itens if i["destino"].replace("\\", "/")
+              .endswith("Alvaras/2024/05/a1.pdf"))
+    assert "pasta nova de A" in a1["detalhe"]
     # o Corrigido espelha TODAS as pastas de 1º nível de B (Guias e DIRF)
     criar = sorted(i["destino"].replace("\\", "/") for i in itens
                    if i["acao"] == "criar_pasta")
@@ -150,7 +150,7 @@ def test_corrigido_a_completa_b(tmp_path):
             situacoes.criar_pasta_destino(None, i["destino"])
     resumo2, itens2 = situacoes.analisar_corrigido(None, str(a), str(b), str(c))
     assert resumo2["a_copiar"] == 0
-    assert resumo2["ja_no_corrigido"] == 5
+    assert resumo2["ja_no_corrigido"] == 6
     assert resumo2["pastas_da_estrutura_a_criar"] == 0
     import os as _os
     assert sorted(_os.listdir(c)) == ["DIRF", "Guias"]
