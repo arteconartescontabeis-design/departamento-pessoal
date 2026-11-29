@@ -733,6 +733,7 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
     todos = []
     bytes_a_copiar = 0
     ignoradas_nomes = []
+    somas_erradas = []
     for n, nome in enumerate(sorted(subpastas), start=1):
         if cancelado:
             cancelado()
@@ -759,6 +760,8 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
                 totais[chave] = totais.get(chave, 0) + valor
         if r.get("pastas_ignoradas_pelo_filtro"):
             ignoradas_nomes.append(nome)
+        if "ATENÇÃO" in str(r.get("conferencia_da_soma", "")):
+            somas_erradas.append(nome)
         bytes_a_copiar += sum(i["tamanho"] or 0 for i in itens if i["acao"] == "copiar")
         if emitir:
             emitir(itens)
@@ -781,6 +784,8 @@ def analisar_notas(graph, origem, destino, anos=6, formato="{ano}/{mes:02d}", ho
               "soltos_na_raiz": len(extras_soltos),
               "volume_a_copiar": _volume(bytes_a_copiar)}
     resumo.update(totais)
+    resumo["conferencia_da_soma"] = ("confere ✓" if not somas_erradas
+                                     else "ATENÇÃO nas empresas: " + ", ".join(somas_erradas[:10]))
     if filtro_docs and ignoradas_nomes:
         resumo["exemplos_de_pastas_ignoradas"] = " · ".join(sorted(ignoradas_nomes)[:25])
     return resumo, todos
@@ -989,6 +994,12 @@ def _analisar_notas_pasta(graph, origem, destino, anos=6, formato="{ano}/{mes:02
         resumo["duplicados_identicos_copiados_com_sufixo"] = duplicados
     if renomeados:
         resumo["renomeados_por_nome_repetido"] = renomeados
+    # selo de auditoria: cada arquivo processado precisa estar numa e só
+    # numa categoria — a soma tem que fechar
+    contabilizados = fora_do_periodo + ja_no_destino + len(itens)
+    diferenca = len(arquivos) - contabilizados
+    resumo["conferencia_da_soma"] = ("confere ✓" if diferenca == 0
+                                     else f"ATENÇÃO: diferença de {diferenca} arquivos")
     if filtro_docs or filtro_nomes:
         resumo["pastas_de_empresa_na_lista"] = pastas_correspondidas
         resumo["pastas_ignoradas_pelo_filtro"] = pastas_ignoradas
