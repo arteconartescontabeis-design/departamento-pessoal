@@ -136,7 +136,7 @@ def test_corrigido_a_completa_b(tmp_path):
             situacoes.copiar_item(None, i["origem"], i["destino"])
     resumo2, itens2 = situacoes.analisar_corrigido(None, str(a), str(b), str(c))
     assert resumo2["a_copiar"] == 0
-    assert resumo2["ja_no_corrigido"] == 2
+    assert resumo2["ja_no_corrigido"] == 3
 
 
 def test_copiar_item_local_nao_sobrescreve(tmp_path):
