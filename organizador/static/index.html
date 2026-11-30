@@ -323,6 +323,11 @@ async function abrir(rid, silencioso){
       <button class="botao aprovar" onclick="aprovar(${r.id}, ${n})">Aprovar e executar (${n})</button>
       <button class="botao secundario" onclick="descartar(${r.id})">Descartar relatório</button>`;
   }
+  if(r.status==="executado_com_erros"){
+    const nerr = (r.itens_contagens||{}).erro || 0;
+    if(nerr) html += `<p><button class="botao aprovar" onclick="repetirErros(${r.id}, ${nerr})">↻ Repetir apenas os erros (${nerr})</button>
+      <span class="mini"> re-executa só as linhas com erro; o que já deu ok não é tocado</span></p>`;
+  }
   if(r.itens.length){
     html += `<table><tr><th>Ação</th><th>Origem</th><th>Destino</th><th>Tam. (bytes)</th><th>Detalhe</th><th>Status</th></tr>` +
       r.itens.map(i => `<tr><td>${esc(ACOES[i.acao]||i.acao)}</td><td>${esc(i.origem||"")}</td>
@@ -334,6 +339,12 @@ async function abrir(rid, silencioso){
   }
   el.innerHTML = html;
   if(!silencioso) el.scrollIntoView({behavior:"smooth"});
+}
+
+async function repetirErros(rid, n){
+  if(!confirm(`Repetir as ${n} ações que deram erro no relatório #${rid}?`)) return;
+  try{ await api(`/api/relatorio/${rid}/repetir_erros`, {}); msg("Repetindo somente os erros — acompanhe o andamento."); carregarRelatorios(); }
+  catch(err){ msg(err.message, 8000); }
 }
 
 async function aprovar(rid, n){

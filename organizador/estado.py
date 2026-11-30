@@ -172,6 +172,21 @@ class Estado:
             c.execute("update itens set status=?, erro=? where id=?",
                       (status, erro and str(erro)[:2000], item_id))
 
+    def reabrir_erros(self, rid):
+        """Botão "Repetir apenas os erros": as linhas com erro voltam a
+        'planejado' e o relatório volta a executar; o que deu ok não é tocado.
+        Devolve quantas linhas foram reabertas."""
+        with self._con() as c:
+            linha = c.execute("select status from relatorios where id=?", (rid,)).fetchone()
+            if not linha or linha["status"] not in ("executado_com_erros", "executado"):
+                return 0
+            cur = c.execute(
+                "update itens set status='planejado', erro=null "
+                "where relatorio_id=? and status='erro'", (rid,))
+            if cur.rowcount:
+                c.execute("update relatorios set status='executando' where id=?", (rid,))
+            return cur.rowcount
+
     def concluir_execucao(self, rid, erros):
         status = "executado_com_erros" if erros else "executado"
         with self._con() as c:

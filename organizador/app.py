@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.18.3"
+VERSAO = "0.19.0"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -300,6 +300,18 @@ def api_aprovar(rid):
     cancelamentos[rid] = evento
     threading.Thread(target=_execucao, args=(rid, evento), daemon=True).start()
     return jsonify({"ok": True})
+
+
+@app.post("/api/relatorio/<int:rid>/repetir_erros")
+def api_repetir_erros(rid):
+    """Re-executa somente as linhas que deram erro — sem reanalisar tudo."""
+    n = db.reabrir_erros(rid)
+    if not n:
+        return jsonify({"erro": "este relatório não tem erros para repetir"}), 409
+    evento = threading.Event()
+    cancelamentos[rid] = evento
+    threading.Thread(target=_execucao, args=(rid, evento), daemon=True).start()
+    return jsonify({"ok": True, "repetindo": n})
 
 
 @app.post("/api/relatorio/<int:rid>/parar")
