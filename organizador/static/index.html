@@ -298,6 +298,7 @@ async function abrir(rid, silencioso){
     let texto = p.fase ? esc(p.fase) : "trabalhando...";
     if(p.arquivos != null) texto += ` — ${p.arquivos} arquivos encontrados`;
     if(p.pastas_na_fila) texto += ` (${p.pastas_na_fila} subpastas na fila)`;
+    if(p.arquivo) texto += ` — lendo: ${esc(p.arquivo)}`;
     if(p.total){
       texto += ` — ${p.feitos || 0} de ${p.total}`;
       if(p.inicio_fase && p.feitos > 0 && p.feitos < p.total){

@@ -491,9 +491,11 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
     for n, (rel, info) in enumerate(sorted(vb.items())):
         if cancelado:
             cancelado()
-        if n % 2000 == 0:
+        # com hash ligado cada par exige ler dois arquivos inteiros: o painel
+        # mostra o arquivo da vez para "lento" não parecer "travado"
+        if n % 200 == 0:
             _info(progresso, fase="completando com os faltantes de A", feitos=n,
-                  total=len(vb), inicio_fase=inicio)
+                  total=len(vb), inicio_fase=inicio, arquivo=rel)
         topo = rel.split("/", 1)[0] if "/" in rel else None
         pasta_nova = bool(topo and topo.casefold() not in topos_b)
         if pasta_nova:
