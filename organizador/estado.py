@@ -79,6 +79,35 @@ class CachePeriodos:
         self._con.close()
 
 
+class CacheVereditos:
+    """Memória dos vereditos "este documento é da empresa?" por arquivo
+    (caminho + tamanho + data de modificação): reanalisar não relê PDFs já
+    conferidos."""
+
+    def __init__(self, arquivo: Path):
+        Path(arquivo).parent.mkdir(parents=True, exist_ok=True)
+        self._con = _preparar(sqlite3.connect(str(arquivo), timeout=60, check_same_thread=False))
+        self._con.execute(
+            "create table if not exists veredito_empresa("
+            "caminho text primary key, tamanho integer, mtime integer, veredito text)")
+        self._con.commit()
+
+    def obter(self, caminho, tamanho, mtime):
+        r = self._con.execute(
+            "select veredito from veredito_empresa where caminho=? and tamanho=? and mtime=?",
+            (caminho, tamanho or 0, mtime or 0)).fetchone()
+        return r[0] if r else None
+
+    def salvar_lote(self, linhas):
+        self._con.executemany(
+            "insert or replace into veredito_empresa values(?,?,?,?)",
+            [(c, t or 0, m or 0, v) for c, t, m, v in linhas])
+        self._con.commit()
+
+    def fechar(self):
+        self._con.close()
+
+
 class Estado:
     def __init__(self, arquivo: Path):
         Path(arquivo).parent.mkdir(parents=True, exist_ok=True)

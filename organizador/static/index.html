@@ -97,7 +97,11 @@
           o Corrigido sai como <code>Corrigido\EMPRESA\...</code>, empresa por empresa
           (empresa que só existe em A entra inteira)</label>
         <label style="font-weight:400"><input type="checkbox" id="comp-levar-novas">
-          Levar também as pastas que <b>só A</b> possui (fora da estrutura do B)</label></div>
+          Levar também as pastas que <b>só A</b> possui (fora da estrutura do B)</label>
+        <label style="font-weight:400"><input type="checkbox" id="comp-empresa">
+          Conferir <b>dentro do documento</b> se ele é da empresa (CNPJ/razão social, pela lista
+          empresas.txt) — vale para os acrescentados de A; documento que cita <b>outra</b> empresa da
+          lista fica de fora; sem identificação legível (scan), vale a pasta. Deixa a análise mais lenta.</label></div>
     </div>
     <div class="linha">
       <div><label>O que copiar depois da aprovação (modo normal, sem Corrigido)</label>
@@ -191,6 +195,7 @@ async function carregarConfig(){
   document.getElementById("comp-corrigido").value = c.comparacao.pasta_corrigido || "";
   document.getElementById("comp-por-empresa").checked = !!c.comparacao.por_empresa;
   document.getElementById("comp-levar-novas").checked = !!c.comparacao.levar_pastas_novas;
+  document.getElementById("comp-empresa").checked = !!c.comparacao.conferir_empresa;
   document.getElementById("notas-origem").value = c.notas.origem || "";
   document.getElementById("notas-destino").value = c.notas.destino || "";
   document.getElementById("notas-anos").value = c.notas.anos || 6;
@@ -235,6 +240,7 @@ function parametros(situacao){
     pasta_corrigido: document.getElementById("comp-corrigido").value.trim(),
     por_empresa: document.getElementById("comp-por-empresa").checked,
     levar_pastas_novas: document.getElementById("comp-levar-novas").checked,
+    conferir_empresa: document.getElementById("comp-empresa").checked,
     direcao: document.getElementById("comp-direcao").value,
     conferir_conteudo: document.getElementById("comp-conteudo").checked};
   return {

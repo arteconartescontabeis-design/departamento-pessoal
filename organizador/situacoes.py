@@ -354,7 +354,7 @@ def analisar_comparacao(graph, pasta_a, pasta_b, direcao="ambas", conferir_conte
 def analisar_corrigido_por_empresa(graph, pasta_fonte, pasta_referencia,
                                    pasta_corrigido, conferir_conteudo=True,
                                    cancelado=None, progresso=None, emitir=None,
-                                   levar_pastas_novas=False):
+                                   levar_pastas_novas=False, conferir_empresa=None):
     """A pasta-mãe contém uma subpasta por EMPRESA: roda o Corrigido empresa
     por empresa (Corrigido\\EMPRESA\\...). Empresa só em A entra inteira
     (nova); empresa só em B entra pela base. Dentro de cada empresa, pastas
@@ -376,6 +376,7 @@ def analisar_corrigido_por_empresa(graph, pasta_fonte, pasta_referencia,
     bytes_total = 0
     novas_exemplos = []
     fora_exemplos = []
+    sem_conferencia = []
     for n, nome in enumerate(empresas, start=1):
         if cancelado:
             cancelado()
@@ -390,7 +391,7 @@ def analisar_corrigido_por_empresa(graph, pasta_fonte, pasta_referencia,
             graph, _subpasta(pasta_fonte, nome), _subpasta(pasta_referencia, nome),
             _subpasta(pasta_corrigido, nome), conferir_conteudo,
             cancelado=cancelado, progresso=progresso_emp, tolerar_faltas=True,
-            levar_pastas_novas=levar_pastas_novas)
+            levar_pastas_novas=levar_pastas_novas, conferir_empresa=conferir_empresa)
         for chave, valor in r.items():
             if isinstance(valor, int):
                 totais[chave] = totais.get(chave, 0) + valor
@@ -399,6 +400,8 @@ def analisar_corrigido_por_empresa(graph, pasta_fonte, pasta_referencia,
             novas_exemplos.append(nome)
         if r.get("pastas_de_a_fora_do_b"):
             fora_exemplos.append(nome)
+        if r.get("conferencia_de_empresa"):
+            sem_conferencia.append(nome)
         if emitir:
             emitir(itens)
         else:
@@ -415,12 +418,16 @@ def analisar_corrigido_por_empresa(graph, pasta_fonte, pasta_referencia,
     if fora_exemplos:
         resumo["empresas_com_pastas_fora_do_b"] = \
             " · ".join(fora_exemplos[:25])
+    if sem_conferencia:
+        resumo["empresas_fora_da_lista_sem_conferencia"] = \
+            " · ".join(sem_conferencia[:25])
     return resumo, todos
 
 
 def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
                        conferir_conteudo=True, cancelado=None, progresso=None,
-                       tolerar_faltas=False, levar_pastas_novas=False):
+                       tolerar_faltas=False, levar_pastas_novas=False,
+                       conferir_empresa=None):
     """Corrigido = cópia COMPLETA de B (referência) + arquivos de A (fonte)
     que faltam em B, SOMENTE dentro das pastas de 1º nível que B possui.
     Pastas que só A tem ficam de fora (contadas no resumo), salvo
@@ -457,6 +464,25 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
     # A entra inteira, senão a empresa sumiria do Corrigido
     b_vazio = not va and not topos_b
     va_cf = {rel.casefold(): info for rel, info in va.items()}
+
+    # conferência "o documento é desta empresa?" (CNPJ/razão no conteúdo),
+    # aplicada aos acrescentados de A; a empresa é a pasta da fonte
+    confere = None
+    empresa_fora_da_lista = False
+    if conferir_empresa:
+        tipo_f, caminho_f = classificar(pasta_fonte)
+        if tipo_f == "local":
+            nome_emp = os.path.basename(os.path.normpath(caminho_f))
+            entradas = conferir_empresa.get("entradas") or []
+            raizes_alvo, nomes_alvo, achou = _alvo_da_empresa(nome_emp, entradas)
+            if achou:
+                confere = {
+                    "raizes_alvo": raizes_alvo, "nomes_alvo": nomes_alvo,
+                    "raizes_lista": set().union(*(e["raizes"] for e in entradas))
+                                    if entradas else set(),
+                    "cache": conferir_empresa.get("cache")}
+            else:
+                empresa_fora_da_lista = True
     vc_cf = {rel.casefold(): info for rel, info in vc.items()}
 
     itens = []
@@ -465,6 +491,8 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
     pastas_novas = set()
     pastas_fora = set()
     arquivos_fora = 0
+    fora_empresa = sem_identificacao = 0
+    vereditos_novos = []
     ocupadas = set()
     inicio = time.time()
 
@@ -491,9 +519,9 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
     for n, (rel, info) in enumerate(sorted(vb.items())):
         if cancelado:
             cancelado()
-        # com hash ligado cada par exige ler dois arquivos inteiros: o painel
-        # mostra o arquivo da vez para "lento" não parecer "travado"
-        if n % 200 == 0:
+        # com hash/conferência ligados cada item exige ler arquivos inteiros:
+        # o painel mostra o arquivo da vez para "lento" não parecer "travado"
+        if n % (50 if confere else 200) == 0:
             _info(progresso, fase="completando com os faltantes de A", feitos=n,
                   total=len(vb), inicio_fase=inicio, arquivo=rel)
         topo = rel.split("/", 1)[0] if "/" in rel else None
@@ -508,7 +536,8 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
         existente = va_cf.get(rel.casefold())
         sufixo_nota = ""
         rel_destino = rel
-        if existente is not None:
+        divergente = existente is not None
+        if divergente:
             mesmo_tamanho = existente["tamanho"] == info["tamanho"]
             mesmo_conteudo = mesmo_tamanho
             if mesmo_tamanho and conferir_conteudo:
@@ -517,6 +546,20 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
             if mesmo_conteudo:
                 iguais += 1
                 continue
+        if confere is not None:
+            veredito = _veredito_cacheado(_spec(pasta_fonte, rel), info,
+                                          confere, vereditos_novos)
+            if veredito.startswith("outra:"):
+                fora_empresa += 1
+                itens.append({"acao": "informativo",
+                              "origem": _spec(pasta_fonte, rel), "destino": None,
+                              "tamanho": info["tamanho"],
+                              "detalhe": "não copiado — o documento cita outra "
+                                         f"empresa da lista (CNPJ raiz {veredito[6:]})"})
+                continue
+            if veredito == "sem":
+                sem_identificacao += 1
+        if divergente:
             rel_destino = _com_sufixo(rel, 2)
             divergentes += 1
             sufixo_nota = (" — existe na referência (B) com conteúdo diferente: os dois ficam salvos"
@@ -586,6 +629,16 @@ def analisar_corrigido(graph, pasta_fonte, pasta_referencia, pasta_corrigido,
         resumo["arquivos_de_a_fora_do_b"] = arquivos_fora
         resumo["exemplos_de_pastas_de_a_fora_do_b"] = \
             " · ".join(sorted(pastas_fora)[:25])
+    if conferir_empresa:
+        if confere is not None:
+            resumo["fora_por_ser_de_outra_empresa"] = fora_empresa
+            resumo["sem_identificacao_copiados_pela_pasta"] = sem_identificacao
+            cache = confere.get("cache")
+            if cache and vereditos_novos:
+                cache.salvar_lote(vereditos_novos)
+        elif empresa_fora_da_lista:
+            resumo["conferencia_de_empresa"] = \
+                "pasta fora da lista de empresas — sem conferência de conteúdo"
     return resumo, itens
 
 
@@ -878,6 +931,117 @@ def _bate_documentos(rel, raizes8, docs11):
                 if corrida[i:i + 11] in docs11:
                     return True
     return False
+
+
+def carregar_empresas_detalhado(caminho):
+    """Como carregar_lista_empresas, mas preservando o par CNPJ↔razão de cada
+    linha, para saber QUAL CNPJ é de QUAL empresa:
+    -> [{"raizes": {raiz8...}, "nomes": {chave...}}]"""
+    entradas = []
+    with open(caminhos.longo(caminho), encoding="utf-8", errors="ignore") as f:
+        for linha in f:
+            linha = linha.split("#", 1)[0].strip()
+            if not linha:
+                continue
+            raizes = set()
+            for trecho in re.findall(r"[\d./-]{11,}", linha):
+                d = re.sub(r"\D", "", trecho)
+                if len(d) == 14:
+                    raizes.add(d[:8])
+            chave = _nome_chave(re.sub(r"[\d./-]{11,}", " ", linha))
+            if raizes or chave:
+                entradas.append({"raizes": raizes,
+                                 "nomes": {chave} if chave else set()})
+    return entradas
+
+
+def _alvo_da_empresa(nome_pasta, entradas):
+    """Casa o nome da pasta da empresa com as linhas da lista.
+    -> (raizes_da_empresa, nomes_da_empresa, encontrada_na_lista)"""
+    raizes, nomes = set(), set()
+    achou = False
+    for e in entradas:
+        if e["nomes"] and _nome_bate(nome_pasta, e["nomes"]):
+            raizes |= e["raizes"]
+            nomes |= e["nomes"]
+            achou = True
+    chave = _nome_chave(nome_pasta)
+    if chave:
+        nomes.add(chave)
+    return raizes, nomes, achou
+
+
+def _raizes_no_texto(texto):
+    """CNPJs citados num texto (raiz 8, dígitos verificadores conferidos) —
+    aceita '12.345.678/0001-95', corrido, e dentro da chave de acesso."""
+    compacto = re.sub(r"(?<=\d)[ .\-/](?=\d)", "", texto)
+    achadas = set()
+    for corrida in re.findall(r"\d{14,}", compacto):
+        for i in range(len(corrida) - 13):
+            d = corrida[i:i + 14]
+            if _cnpj_valido(d):
+                achadas.add(d[:8])
+    return achadas
+
+
+def _texto_documento(caminho, max_paginas=3):
+    """Texto legível de um documento local (XML/TXT direto; PDF pelas
+    primeiras páginas). None/vazio = sem texto (scan, imagem, outro tipo)."""
+    nome = str(caminho).lower()
+    try:
+        if nome.endswith((".xml", ".txt")):
+            with open(caminhos.longo(caminho), encoding="utf-8", errors="ignore") as f:
+                return f.read(400_000)
+        if nome.endswith(".pdf"):
+            from pypdf import PdfReader
+            partes = []
+            for pagina in PdfReader(caminhos.longo(caminho)).pages[:max_paginas]:
+                partes.append(pagina.extract_text() or "")
+            return "\n".join(partes)
+    except Exception:
+        return None
+    return None
+
+
+def _veredito_documento(caminho, raizes_alvo, nomes_alvo, raizes_lista):
+    """O documento é da empresa? -> 'da' | 'outra:<raiz8>' | 'sem'
+    (sem = ilegível ou sem identificação: vale a pasta)."""
+    texto = _texto_documento(caminho)
+    if not texto:
+        return "sem"
+    achadas = _raizes_no_texto(texto)
+    if achadas & raizes_alvo:
+        return "da"
+    if nomes_alvo:
+        tn = " " + re.sub(r"[^a-z0-9]+", " ", _normalizar(texto)) + " "
+        for nome in nomes_alvo:
+            if nome and f" {nome} " in tn:
+                return "da"
+    outras = (achadas & raizes_lista) - raizes_alvo
+    if outras:
+        return "outra:" + sorted(outras)[0]
+    return "sem"
+
+
+def _veredito_cacheado(origem_spec, info, confere, novos):
+    """Veredito com memória (caminho+tamanho+mtime): reanalisar não relê
+    documentos já conferidos."""
+    tipo, caminho = classificar(origem_spec)
+    if tipo != "local":
+        return "sem"
+    cache = confere.get("cache")
+    if cache:
+        v = cache.obter(origem_spec, info["tamanho"], info.get("mtime"))
+        if v is not None:
+            return v
+    v = _veredito_documento(caminho, confere["raizes_alvo"],
+                            confere["nomes_alvo"], confere["raizes_lista"])
+    if cache:
+        novos.append((origem_spec, info["tamanho"], info.get("mtime") or 0, v))
+        if len(novos) >= 500:
+            cache.salvar_lote(novos)
+            novos.clear()
+    return v
 
 
 def _pastas_fora_da_lista_no_destino(destino, filtro_docs, filtro_nomes,

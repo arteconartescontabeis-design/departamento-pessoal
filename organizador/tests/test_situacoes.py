@@ -198,6 +198,58 @@ def test_corrigido_por_empresa(tmp_path):
     assert not any("Extra" in d for d in destinos)
 
 
+def test_corrigido_conferindo_empresa(tmp_path):
+    # CNPJs de teste com dígitos verificadores válidos
+    CNPJ_UM, CNPJ_DOIS = "11222333000181", "44333222000100"
+    lista = tmp_path / "empresas.txt"
+    lista.write_text(f"{CNPJ_UM} EMPRESA UM COMERCIO LTDA\n"
+                     f"{CNPJ_DOIS} EMPRESA DOIS TRANSPORTES LTDA\n",
+                     encoding="utf-8")
+    entradas = situacoes.carregar_empresas_detalhado(str(lista))
+    assert len(entradas) == 2 and "11222333" in entradas[0]["raizes"]
+
+    a = tmp_path / "A" / "EMPRESA UM COMERCIO LTDA"
+    b = tmp_path / "B" / "EMPRESA UM COMERCIO LTDA"
+    c = tmp_path / "C" / "EMPRESA UM COMERCIO LTDA"
+    (b / "Guias").mkdir(parents=True)
+    _criar(a, "Guias/2024/cnpj_formatado.txt",
+           "DARF — CNPJ 11.222.333/0001-81 competencia 04/2024".encode())
+    _criar(a, "Guias/2024/de_outra.txt",
+           f"Guia da outra: CNPJ {CNPJ_DOIS}".encode())
+    _criar(a, "Guias/2024/pelo_nome.txt",
+           "recibo de EMPRESA UM COMERCIO LTDA, sem cnpj no texto".encode())
+    _criar(a, "Guias/2024/scan.bin", b"\x00\x01\x02")  # ilegível: vale a pasta
+
+    resumo, itens = situacoes.analisar_corrigido(
+        None, str(a), str(b), str(c), tolerar_faltas=True,
+        conferir_empresa={"entradas": entradas, "cache": None})
+    copiados = sorted(i["origem"] for i in itens if i["acao"] == "copiar")
+    assert len(copiados) == 3 and not any("de_outra" in o for o in copiados)
+    assert resumo["fora_por_ser_de_outra_empresa"] == 1
+    assert resumo["sem_identificacao_copiados_pela_pasta"] == 1
+    info = next(i for i in itens if i["acao"] == "informativo")
+    assert "de_outra" in info["origem"] and "44333222" in info["detalhe"]
+
+    # empresa que não está na lista: sem conferência, tudo entra, com aviso
+    a2 = tmp_path / "A" / "DESCONHECIDA SA"
+    b2 = tmp_path / "B" / "DESCONHECIDA SA"
+    (b2 / "Guias").mkdir(parents=True)
+    _criar(a2, "Guias/x.txt", f"CNPJ {CNPJ_DOIS}".encode())
+    r2, its2 = situacoes.analisar_corrigido(
+        None, str(a2), str(b2), str(tmp_path / "C" / "DESCONHECIDA SA"),
+        tolerar_faltas=True,
+        conferir_empresa={"entradas": entradas, "cache": None})
+    assert r2["a_copiar"] == 1
+    assert "sem conferência" in r2["conferencia_de_empresa"]
+
+
+def test_raizes_no_texto():
+    t = "nota com chave 35240411222333000181550010000012341000012345 e tomador 44.333.222/0001-00"
+    achadas = situacoes._raizes_no_texto(t)
+    assert "11222333" in achadas and "44333222" in achadas
+    assert situacoes._raizes_no_texto("pedido 12345678901234 sem dv valido") == set()
+
+
 def test_copiar_item_local_nao_sobrescreve(tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
     _criar(a, "novo.txt", b"abc")
