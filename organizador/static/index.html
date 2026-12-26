@@ -306,7 +306,7 @@ async function abrir(rid, silencioso){
     if(p.pastas_na_fila) texto += ` (${p.pastas_na_fila} subpastas na fila)`;
     if(p.arquivo) texto += ` — lendo: ${esc(p.arquivo)}`;
     if(p.total){
-      texto += ` — ${p.feitos || 0} de ${p.total}`;
+      texto += ` — ${Math.floor((p.feitos || 0) * 100 / p.total)}% (${p.feitos || 0} de ${p.total})`;
       if(p.inicio_fase && p.feitos > 0 && p.feitos < p.total){
         const decorrido = Date.now()/1000 - p.inicio_fase;
         texto += ` — tempo restante aprox.: ${fmtTempo(decorrido / p.feitos * (p.total - p.feitos))}`;
