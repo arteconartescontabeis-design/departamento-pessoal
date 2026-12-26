@@ -4,6 +4,8 @@ rem sozinho em 10s, e a retomada automatica recoloca os trabalhos na esteira.
 rem Para encerrar de vez: feche ESTA janela (e a do aplicativo, se sobrar).
 cd /d "%~dp0"
 :loop
+rem outro Organizador ja responde? entao outra janela cuida dele — esta nao briga
+curl -s -o nul http://localhost:8767/api/config && goto jatem
 taskkill /f /im python.exe >nul 2>&1
 timeout /t 2 /nobreak >nul
 echo [vigia] pasta: %~dp0
@@ -14,3 +16,8 @@ echo [vigia] o aplicativo parou. Reiniciando em 10 segundos...
 echo         (feche esta janela agora se quiser encerrar de vez)
 timeout /t 10 /nobreak >nul
 goto loop
+
+:jatem
+echo [vigia] ja ha um Organizador no ar em outra janela — esta aqui pode ser fechada.
+pause
+exit /b 0
