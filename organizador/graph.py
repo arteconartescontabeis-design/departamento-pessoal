@@ -187,32 +187,73 @@ class Graph:
             url = dados.get("@odata.nextLink")
         return itens
 
-    def varrer(self, caminho, cancelado=None, progresso=None):
+    def varrer(self, caminho, cancelado=None, progresso=None, paralelo=8):
         """Todos os arquivos sob a pasta, sem baixar nada:
         caminho relativo -> {tamanho, hash (QuickXor do servidor), modificado}.
+        Lista várias pastas em paralelo (como a varredura local) — acima de
+        ~8 frentes a Microsoft freia (429) e o ganho some.
         `cancelado`: função que levanta exceção quando o usuário manda parar;
         `progresso`: função que recebe um dict com o andamento."""
+        import queue
         base = (caminho or "").strip("/")
         arquivos = {}
-        pilha = [""]
-        while pilha:
-            if cancelado:
-                cancelado()
-            if progresso:
-                progresso({"fase": "varrendo o OneDrive", "arquivos": len(arquivos),
-                           "pastas_na_fila": len(pilha)})
-            rel = pilha.pop()
-            completo = (base + "/" + rel).strip("/")
-            for it in self.listar(completo):
-                rel_filho = (rel + "/" + it["name"]).strip("/")
-                if "folder" in it:
-                    pilha.append(rel_filho)
-                else:
-                    arquivos[rel_filho] = {
-                        "tamanho": it.get("size", 0),
-                        "hash": ((it.get("file") or {}).get("hashes") or {}).get("quickXorHash"),
-                        "modificado": it.get("lastModifiedDateTime"),
-                    }
+        trava = threading.Lock()
+        fila = queue.Queue()
+        fila.put("")
+        pendencias = {"n": 1}
+        acabou = threading.Event()
+        erros = []
+
+        def trabalhador():
+            while not acabou.is_set():
+                try:
+                    rel = fila.get(timeout=0.3)
+                except queue.Empty:
+                    continue
+                try:
+                    completo = (base + "/" + rel).strip("/")
+                    for it in self.listar(completo):
+                        rel_filho = (rel + "/" + it["name"]).strip("/")
+                        if "folder" in it:
+                            with trava:
+                                pendencias["n"] += 1
+                            fila.put(rel_filho)
+                        else:
+                            with trava:
+                                arquivos[rel_filho] = {
+                                    "tamanho": it.get("size", 0),
+                                    "hash": ((it.get("file") or {}).get("hashes")
+                                             or {}).get("quickXorHash"),
+                                    "modificado": it.get("lastModifiedDateTime"),
+                                }
+                except Exception as e:
+                    erros.append(e)
+                    acabou.set()
+                finally:
+                    with trava:
+                        pendencias["n"] -= 1
+                        if pendencias["n"] == 0:
+                            acabou.set()
+
+        gente = [threading.Thread(target=trabalhador, daemon=True)
+                 for _ in range(max(1, paralelo))]
+        for t in gente:
+            t.start()
+        try:
+            while not acabou.is_set():
+                if cancelado:
+                    cancelado()
+                if progresso:
+                    progresso({"fase": "varrendo o OneDrive",
+                               "arquivos": len(arquivos),
+                               "pastas_na_fila": fila.qsize()})
+                acabou.wait(0.5)
+        finally:
+            acabou.set()
+        for t in gente:
+            t.join(timeout=5)
+        if erros:
+            raise erros[0]
         return arquivos
 
     def metadados(self, caminho):
