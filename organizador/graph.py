@@ -43,6 +43,10 @@ class Graph:
         self._fluxo = None
         self._usuario = None
         self._local = threading.local()
+        # freio global do 429: quando a Microsoft manda aguardar, TODAS as
+        # frentes aguardam juntas em vez de continuar martelando
+        self._freio_ate = 0.0
+        self._trava_freio = threading.Lock()
 
     def _sessao(self):
         """Uma conexão HTTP reaproveitada por thread (evita abrir TLS a cada arquivo)."""
@@ -134,7 +138,10 @@ class Graph:
             cab.update(headers)
         tempo = kw.pop("timeout", 300)
         r = None
-        for _ in range(5):
+        for tentativa in range(10):
+            pausa = self._freio_ate - time.time()
+            if pausa > 0:
+                time.sleep(min(pausa, 120))
             try:
                 r = self._sessao().request(metodo, url, headers=cab, timeout=tempo, **kw)
             except requests.RequestException:
@@ -143,10 +150,13 @@ class Graph:
                 continue
             if r.status_code in (429, 502, 503, 504):
                 try:
-                    espera = int(r.headers.get("Retry-After", "3"))
+                    espera = int(r.headers.get("Retry-After", "0") or 0)
                 except ValueError:
-                    espera = 3
-                time.sleep(max(espera, 1))
+                    espera = 0
+                # sem Retry-After, espera crescente: 5, 10, 15... até 60s
+                espera = max(espera, min(5 * (tentativa + 1), 60))
+                with self._trava_freio:
+                    self._freio_ate = max(self._freio_ate, time.time() + espera)
                 continue
             return r
         if r is None:
