@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.21.1"
+VERSAO = "0.21.2"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -227,6 +227,7 @@ def api_analisar():
 def _iniciar_analise(situacao, params, auto_executar):
     params = dict(params)
     params["_auto"] = bool(auto_executar)   # lembrado para a retomada automática
+    nuvem.retomar_esperas()   # trabalho novo: o "parar" anterior não vale mais
     rid = db.novo_relatorio(situacao, params)
     evento = threading.Event()
     cancelamentos[rid] = evento
@@ -311,6 +312,7 @@ def _execucao(rid, evento):
 def api_aprovar(rid):
     if not db.aprovar(rid):
         return jsonify({"erro": "este relatório não está pendente de aprovação"}), 409
+    nuvem.retomar_esperas()
     evento = threading.Event()
     cancelamentos[rid] = evento
     threading.Thread(target=_execucao, args=(rid, evento), daemon=True).start()
@@ -323,6 +325,7 @@ def api_repetir_erros(rid):
     n = db.reabrir_erros(rid)
     if not n:
         return jsonify({"erro": "este relatório não tem erros para repetir"}), 409
+    nuvem.retomar_esperas()
     evento = threading.Event()
     cancelamentos[rid] = evento
     threading.Thread(target=_execucao, args=(rid, evento), daemon=True).start()
@@ -334,6 +337,8 @@ def api_parar(rid):
     evento = cancelamentos.get(rid)
     if evento:
         evento.set()
+        # acorda quem está dormindo nas esperas do freio da Microsoft
+        nuvem.abortar_esperas()
         return jsonify({"ok": True})
     rel = db.obter(rid)
     if rel and rel["status"] in ("analisando", "executando"):

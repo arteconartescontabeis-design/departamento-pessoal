@@ -47,6 +47,16 @@ class Graph:
         # frentes aguardam juntas em vez de continuar martelando
         self._freio_ate = 0.0
         self._trava_freio = threading.Lock()
+        # o botão Parar aciona isto: acorda quem está dormindo no freio/rede
+        self._abortar = threading.Event()
+
+    def abortar_esperas(self):
+        """Chamado pelo Parar: as esperas de 429/rede acordam na hora e o
+        item em curso termina como erro — parar fica rápido."""
+        self._abortar.set()
+
+    def retomar_esperas(self):
+        self._abortar.clear()
 
     def _sessao(self):
         """Uma conexão HTTP reaproveitada por thread (evita abrir TLS a cada arquivo)."""
@@ -139,14 +149,17 @@ class Graph:
         tempo = kw.pop("timeout", 300)
         r = None
         for tentativa in range(10):
+            if self._abortar.is_set():
+                break
             pausa = self._freio_ate - time.time()
-            if pausa > 0:
-                time.sleep(min(pausa, 120))
+            if pausa > 0 and self._abortar.wait(min(pausa, 120)):
+                break
             try:
                 r = self._sessao().request(metodo, url, headers=cab, timeout=tempo, **kw)
             except requests.RequestException:
                 # queda momentânea de rede: espera e tenta de novo
-                time.sleep(5)
+                if self._abortar.wait(5):
+                    break
                 continue
             if r.status_code in (429, 502, 503, 504):
                 try:
@@ -329,17 +342,22 @@ class Graph:
                 cab = {"Content-Range": f"bytes {enviado}-{enviado + len(dados) - 1}/{tamanho}"}
                 r = None
                 for tentativa in range(5):
+                    if self._abortar.is_set():
+                        raise ErroGraph(f"envio de /{destino} interrompido a pedido — "
+                                        "o item fica para a próxima análise")
                     try:
                         r = self._sessao().put(url, data=dados, timeout=900, headers=cab)
                     except requests.RequestException:
-                        time.sleep(5)
+                        if self._abortar.wait(5):
+                            break
                         continue
                     if r.status_code in (429, 502, 503, 504):
                         try:
                             espera = int(r.headers.get("Retry-After", "3"))
                         except ValueError:
                             espera = 3
-                        time.sleep(max(espera, 1))
+                        if self._abortar.wait(max(espera, 1)):
+                            break
                         continue
                     break
                 if r is None:
