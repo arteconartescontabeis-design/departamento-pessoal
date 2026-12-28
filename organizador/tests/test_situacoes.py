@@ -248,8 +248,7 @@ def test_nome_nuvem():
     assert situacoes._nome_nuvem("Rescisões /Rescisão Roberto ./Demissional.pdf") \
         == "Rescisões/Rescisão Roberto/Demissional.pdf"
     assert situacoes._nome_nuvem("ok/já limpo.pdf") == "ok/já limpo.pdf"
-    import graph
-    assert graph.Graph.nome_nuvem("a /b./c.JPG") == "a/b/c.JPG"
+    assert situacoes._nome_nuvem(" a /b./c.JPG") == "a/b/c.JPG"
 
 
 def test_raizes_no_texto():
