@@ -16,7 +16,7 @@ import estado as estado_mod
 import graph as graph_mod
 import situacoes
 
-VERSAO = "0.21.3"
+VERSAO = "0.21.4"
 
 AQUI = Path(__file__).resolve().parent
 PASTA_DADOS = AQUI / "dados"
@@ -337,8 +337,10 @@ def api_parar(rid):
     evento = cancelamentos.get(rid)
     if evento:
         evento.set()
-        # acorda quem está dormindo nas esperas do freio da Microsoft
+        # acorda quem está dormindo nas esperas do freio da Microsoft;
+        # rearma sozinho em 15s para não atropelar outro trabalho em curso
         nuvem.abortar_esperas()
+        threading.Timer(15, nuvem.retomar_esperas).start()
         return jsonify({"ok": True})
     rel = db.obter(rid)
     if rel and rel["status"] in ("analisando", "executando"):
