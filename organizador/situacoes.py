@@ -167,10 +167,17 @@ def _hash_de(graph, pasta, rel, info):
 # ---------- situação 1: envio da pasta local ao OneDrive ----------
 
 def _nome_nuvem(rel):
-    """Nome como o OneDrive o guarda: sem espaço nas pontas nem ponto no fim
-    de cada nível — a mesma limpeza que o envio aplica ao subir."""
-    return "/".join((s.strip().rstrip(". ").strip() or "_")
-                    for s in (rel or "").split("/"))
+    """Nome como o OneDrive o guarda — a mesma limpeza que o envio aplica ao
+    subir: pontas sem espaço/ponto, invisíveis (controle/formatação) fora,
+    espaço rígido vira espaço comum."""
+    partes = []
+    for seg in (rel or "").split("/"):
+        s = seg.replace("\u00a0", " ")
+        s = "".join(c for c in s
+                    if unicodedata.category(c) not in ("Cc", "Cf", "Co"))
+        s = s.strip().rstrip(". ").strip()
+        partes.append(s or "_")
+    return "/".join(partes)
 
 
 def analisar_envio(graph, pasta_local, pasta_onedrive, conferir_conteudo=True,

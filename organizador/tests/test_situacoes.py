@@ -249,6 +249,8 @@ def test_nome_nuvem():
         == "Rescisões/Rescisão Roberto/Demissional.pdf"
     assert situacoes._nome_nuvem("ok/já limpo.pdf") == "ok/já limpo.pdf"
     assert situacoes._nome_nuvem(" a /b./c.JPG") == "a/b/c.JPG"
+    # invisíveis: espaço de largura zero some, espaço rígido vira comum
+    assert situacoes._nome_nuvem("Recal\u200b/Demo\u00a0FPAS.pdf") == "Recal/Demo FPAS.pdf"
 
 
 def test_raizes_no_texto():

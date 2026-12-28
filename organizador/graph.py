@@ -12,6 +12,7 @@ import json
 import os
 import threading
 import time
+import unicodedata
 from pathlib import Path
 from urllib.parse import quote
 
@@ -293,9 +294,28 @@ class Graph:
     def nome_nuvem(caminho):
         """O OneDrive recusa nome que começa/termina com espaço ou termina em
         ponto (HTTP 400 Invalid request) — e o Windows aceita. Na SUBIDA, cada
-        nível é limpo nas pontas; o conteúdo e o resto do nome não mudam."""
-        return "/".join((seg.strip().rstrip(". ").strip() or "_")
-                        for seg in (caminho or "").split("/"))
+        nível é limpo nas pontas, caracteres invisíveis (controle/formatação,
+        ex.: espaço de largura zero) saem e o espaço rígido vira espaço comum."""
+        partes = []
+        for seg in (caminho or "").split("/"):
+            s = seg.replace("\u00a0", " ")
+            s = "".join(c for c in s
+                        if unicodedata.category(c) not in ("Cc", "Cf", "Co"))
+            s = s.strip().rstrip(". ").strip()
+            partes.append(s or "_")
+        return "/".join(partes)
+
+    @staticmethod
+    def _pista_400(r, caminho):
+        """Num HTTP 400, diz se o nome tem caracteres invisíveis (e quais)."""
+        if r is None or r.status_code != 400:
+            return ""
+        estranhos = sorted({f"U+{ord(c):04X}" for c in caminho
+                            if c == "\u00a0"
+                            or unicodedata.category(c) in ("Cc", "Cf", "Co")})
+        if estranhos:
+            return f" — caracteres invisíveis no nome: {', '.join(estranhos)}"
+        return " — nenhum caractere invisível no nome; envie este caminho ao Claude"
 
     def garantir_pasta(self, caminho):
         caminho = (caminho or "").strip("/")
@@ -339,7 +359,8 @@ class Graph:
             if r.status_code == 409:
                 raise ErroGraph(f"Já existe no OneDrive (nada foi sobrescrito): /{destino}")
             if not r.ok:
-                raise self._erro(r, f"Falha no envio de /{destino}")
+                raise self._erro(r, f"Falha no envio de /{destino}"
+                                 + self._pista_400(r, caminho_nuvem))
             return r.json()
         r = self._req("POST", self._item(destino, "/createUploadSession"),
                       json={"item": {"@microsoft.graph.conflictBehavior": "fail"}})
