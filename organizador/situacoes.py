@@ -166,6 +166,13 @@ def _hash_de(graph, pasta, rel, info):
 
 # ---------- situação 1: envio da pasta local ao OneDrive ----------
 
+def _nome_nuvem(rel):
+    """Nome como o OneDrive o guarda: sem espaço nas pontas nem ponto no fim
+    de cada nível — a mesma limpeza que o envio aplica ao subir."""
+    return "/".join((s.strip().rstrip(". ").strip() or "_")
+                    for s in (rel or "").split("/"))
+
+
 def analisar_envio(graph, pasta_local, pasta_onedrive, conferir_conteudo=True,
                    cancelado=None, progresso=None):
     locais = varrer_local(pasta_local, cancelado=cancelado, progresso=progresso)
@@ -175,9 +182,12 @@ def analisar_envio(graph, pasta_local, pasta_onedrive, conferir_conteudo=True,
         destino = pasta_onedrive.replace("\\", "/").strip("/")
     nuvem, _ = varrer_qualquer(graph, "onedrive:/" + destino, vazio_se_faltar=True,
                                cancelado=cancelado, progresso=progresso)
+    # a nuvem guarda os nomes já limpos: compara pelos nomes limpos
+    nuvem = {_nome_nuvem(r): i for r, i in nuvem.items()}
 
     pares = sum(1 for r, i in locais.items()
-                if r in nuvem and nuvem[r]["tamanho"] == i["tamanho"]) if conferir_conteudo else 0
+                if _nome_nuvem(r) in nuvem
+                and nuvem[_nome_nuvem(r)]["tamanho"] == i["tamanho"]) if conferir_conteudo else 0
     inicio_fase = time.time()
     itens, ja_enviados, conferidos = [], 0, 0
     for rel, info in sorted(locais.items()):
@@ -185,11 +195,12 @@ def analisar_envio(graph, pasta_local, pasta_onedrive, conferir_conteudo=True,
             cancelado()
         origem = str(Path(pasta_local) / Path(rel.replace("/", os.sep)))
         alvo = "onedrive:/" + (destino + "/" + rel).strip("/")
-        if rel not in nuvem:
+        chave = _nome_nuvem(rel)
+        if chave not in nuvem:
             itens.append({"acao": "enviar", "origem": origem, "destino": alvo,
                           "tamanho": info["tamanho"]})
             continue
-        n = nuvem[rel]
+        n = nuvem[chave]
         if n["tamanho"] != info["tamanho"]:
             itens.append({"acao": "atencao", "origem": origem, "destino": alvo,
                           "tamanho": info["tamanho"],
@@ -208,7 +219,8 @@ def analisar_envio(graph, pasta_local, pasta_onedrive, conferir_conteudo=True,
         else:
             ja_enviados += 1
 
-    somente_nuvem = sorted(r for r in nuvem if r not in locais)
+    locais_limpos = {_nome_nuvem(r) for r in locais}
+    somente_nuvem = sorted(r for r in nuvem if r not in locais_limpos)
     resumo = {
         "pasta_local": pasta_local, "pasta_onedrive": "/" + destino,
         "arquivos_na_pasta_local": len(locais), "arquivos_no_onedrive": len(nuvem),

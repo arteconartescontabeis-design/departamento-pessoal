@@ -243,6 +243,15 @@ def test_corrigido_conferindo_empresa(tmp_path):
     assert "sem conferência" in r2["conferencia_de_empresa"]
 
 
+def test_nome_nuvem():
+    # o OneDrive recusa espaço nas pontas e ponto final em cada nível
+    assert situacoes._nome_nuvem("Rescisões /Rescisão Roberto ./Demissional.pdf") \
+        == "Rescisões/Rescisão Roberto/Demissional.pdf"
+    assert situacoes._nome_nuvem("ok/já limpo.pdf") == "ok/já limpo.pdf"
+    import graph
+    assert graph.Graph.nome_nuvem("a /b./c.JPG") == "a/b/c.JPG"
+
+
 def test_raizes_no_texto():
     t = "nota com chave 35240411222333000181550010000012341000012345 e tomador 44.333.222/0001-00"
     achadas = situacoes._raizes_no_texto(t)

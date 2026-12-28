@@ -289,6 +289,14 @@ class Graph:
 
     # ---------- escrita (nunca sobrescreve) ----------
 
+    @staticmethod
+    def nome_nuvem(caminho):
+        """O OneDrive recusa nome que começa/termina com espaço ou termina em
+        ponto (HTTP 400 Invalid request) — e o Windows aceita. Na SUBIDA, cada
+        nível é limpo nas pontas; o conteúdo e o resto do nome não mudam."""
+        return "/".join((seg.strip().rstrip(". ").strip() or "_")
+                        for seg in (caminho or "").split("/"))
+
     def garantir_pasta(self, caminho):
         caminho = (caminho or "").strip("/")
         if not caminho:
@@ -296,6 +304,7 @@ class Graph:
             if not r.ok:
                 raise self._erro(r, "Falha ao abrir a raiz do OneDrive")
             return r.json()
+        caminho = self.nome_nuvem(caminho)
         pai = ""
         item = None
         for seg in caminho.split("/"):
@@ -314,7 +323,11 @@ class Graph:
         return item
 
     def enviar(self, caminho_local, caminho_nuvem):
-        destino = caminho_nuvem.strip("/")
+        destino = self.nome_nuvem(caminho_nuvem.strip("/"))
+        if len(destino) > 380:
+            raise ErroGraph(
+                f"caminho na nuvem com {len(destino)} caracteres — o OneDrive "
+                f"aceita até ~400; encurte as pastas: /{destino[:120]}...")
         caminho_local = caminhos.longo(caminho_local)
         tamanho = os.path.getsize(caminho_local)
         if tamanho <= _LIMITE_ENVIO_SIMPLES:
