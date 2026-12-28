@@ -189,7 +189,17 @@ class Graph:
     @staticmethod
     def _erro(r, contexto):
         try:
-            detalhe = r.json().get("error", {}).get("message", "")
+            e = r.json().get("error", {})
+            detalhe = e.get("message", "")
+            codigo = e.get("code", "")
+            interno = (e.get("innerError") or {})
+            interno_txt = " ".join(f"{k}={v}" for k, v in interno.items()
+                                   if k not in ("date", "request-id",
+                                                "client-request-id"))
+            if codigo:
+                detalhe = f"{codigo}: {detalhe}"
+            if interno_txt:
+                detalhe += f" [{interno_txt}]"
         except Exception:
             detalhe = r.text[:300]
         return ErroGraph(f"{contexto}: HTTP {r.status_code} — {detalhe}")
