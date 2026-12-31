@@ -3,7 +3,8 @@ rem Liga o Organizador e abre o painel quando ele estiver respondendo
 cd /d "%~dp0"
 
 rem ja esta no ar? entao SO abre o painel — nao derruba o trabalho em andamento
-curl -s -o nul http://localhost:8767/api/config && goto pronto
+rem (sem curl: nem todo Windows tem; o PowerShell esta em todos)
+powershell -NoProfile -Command "try{$null=Invoke-WebRequest -UseBasicParsing 'http://localhost:8767/api/config' -TimeoutSec 2;exit 0}catch{exit 1}" >nul 2>&1 && goto pronto
 
 rem encerra qualquer execucao antiga: e ela que faz o painel mostrar versao velha
 taskkill /f /im python.exe >nul 2>&1
@@ -20,7 +21,7 @@ echo Aguardando o aplicativo subir (ate 60s)...
 set /a tentativas=0
 :espera
 timeout /t 1 /nobreak >nul
-curl -s -o nul http://localhost:8767/api/config && goto pronto
+powershell -NoProfile -Command "try{$null=Invoke-WebRequest -UseBasicParsing 'http://localhost:8767/api/config' -TimeoutSec 2;exit 0}catch{exit 1}" >nul 2>&1 && goto pronto
 set /a tentativas+=1
 if %tentativas% lss 60 goto espera
 echo.

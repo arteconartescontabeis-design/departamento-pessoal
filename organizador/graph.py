@@ -39,7 +39,13 @@ class Graph:
         self._cache_arquivo = pasta_dados / "token_cache.json"
         self._cache = msal.SerializableTokenCache()
         if self._cache_arquivo.exists():
-            self._cache.deserialize(self._cache_arquivo.read_text())
+            try:
+                self._cache.deserialize(self._cache_arquivo.read_text())
+            except Exception:
+                # cofre de login ilegível (ex.: escrita dupla de duas janelas):
+                # segue desconectado em vez de derrubar o aplicativo
+                print("[aviso] cache de login ilegível — conecte de novo no painel",
+                      flush=True)
         self._app = None
         self._fluxo = None
         self._usuario = None
@@ -80,7 +86,11 @@ class Graph:
 
     def _salvar_cache(self):
         if self._cache.has_state_changed:
-            self._cache_arquivo.write_text(self._cache.serialize())
+            # escrita atômica: nunca deixa o cofre pela metade, mesmo com
+            # duas janelas ou uma queda no meio da gravação
+            temporario = self._cache_arquivo.with_suffix(".tmp")
+            temporario.write_text(self._cache.serialize())
+            os.replace(temporario, self._cache_arquivo)
             try:
                 os.chmod(self._cache_arquivo, 0o600)
             except OSError:
